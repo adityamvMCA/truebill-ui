@@ -4,7 +4,7 @@ import toast from "react-hot-toast";
 import barcodeApi from "../../../services/modules/barcodeApi";
 import productApi from "../../../services/modules/productApi";
 
-const COMMON_UNITS = ["PCS", "BOX", "PACK", "KG", "LTR", "MTR", "NOS"];
+const COMMON_UNITS = ["PCS", "BOX", "PACK", "KG", "LITRE", "METER", "NOS"];
 const PACKAGING_PRESETS = [
   { name: "Unit", qty: 1 },
   { name: "Pack", qty: 10 },

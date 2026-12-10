@@ -1626,7 +1626,7 @@ export default function ShareInvoiceButton({
 
   const isCancelled = row?.status === "CANCELLED";
 
-  const isPaid = row?.paymentStatus === "PAID";
+  const isPaid = ["PAID", "SETTLED"].includes(row?.paymentStatus);
 
   const isPosted = row?.status === "POSTED";
 

@@ -1459,6 +1459,7 @@ function SalesInvoicesPage() {
             <option value="UNPAID">Unpaid</option>
             <option value="PARTIALLY_PAID">Partially Paid</option>
             <option value="PAID">Paid</option>
+            <option value="SETTLED">Settled</option>
           </select>
         </div>
 

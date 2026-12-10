@@ -4336,10 +4336,40 @@ function DeliveryNotesList() {
                 );
               })}
 
-              {!available.length && (
+              {!available.length && (row.status === "CANCELLED" || row.status === "DELIVERED") && (
                 <span className="dl-muted-value">
                   No further actions
                 </span>
+              )}
+
+              {row.status !== "CANCELLED" && row.status !== "DELIVERED" && (
+                <button
+                  type="button"
+                  className="dnl-action"
+                  disabled={
+                    busy ||
+                    modalOpen ||
+                    readingId !== null
+                  }
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    navigate("/logistics/fleet", {
+                      state: {
+                        dispatchNote: {
+                          deliveryNoteId: row._id,
+                          deliveryNoteNumber: row.deliveryNoteNumber,
+                          customerName: row.customerName,
+                          customerPhone: row.contactPhone || row.receivedByPhone || "",
+                          destinationAddress: row.shippingAddress || row.billingAddress || "",
+                          notes: `Delivery Note #${row.deliveryNoteNumber}${row.sourceSalesOrderNumber ? ` | SO: ${row.sourceSalesOrderNumber}` : ""}`,
+                        },
+                      },
+                    });
+                  }}
+                >
+                  <Truck size={14} />
+                  Dispatch GPS Trip
+                </button>
               )}
             </div>
           );
@@ -4380,7 +4410,7 @@ function DeliveryNotesList() {
         render: (value) => formatDate(value, true),
       },
     ],
-    [busy, modalOpen, readingId, openDialog, fetchDeliveryNoteForPrint],
+    [busy, modalOpen, readingId, openDialog, fetchDeliveryNoteForPrint, navigate],
   );
 
   const quickFilters = useMemo(

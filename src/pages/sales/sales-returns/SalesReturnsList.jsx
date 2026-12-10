@@ -1,4 +1,4 @@
-import { Plus } from "lucide-react";
+import { Plus, Send } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
 
@@ -118,6 +118,57 @@ function SalesReturnsList() {
     return res?.data?.data || res?.data?.salesReturn || res?.data || res;
   }, []);
 
+  const handlePostReturn = useCallback((row) => {
+    if (String(row.status || "CREATED").toUpperCase() !== "CREATED") {
+      toast.error("Only created sales returns can be posted");
+      return;
+    }
+
+    const returnNumber = getReturnNumber(row);
+
+    if (!returnNumber) {
+      toast.error("Return number is missing");
+      return;
+    }
+
+    setConfirmState({
+      open: true,
+      type: "post",
+      title: "Post Sales Return?",
+      message: `Post sales return "${returnNumber}"? This creates the accounting journal and cannot be edited or deleted afterwards.`,
+      confirmText: "Post Return",
+
+      onConfirm: async () => {
+        try {
+          const response = await api.salesReturn.post(returnNumber);
+          const postedReturn =
+            response?.data?.data ||
+            response?.data?.salesReturn ||
+            response?.data ||
+            null;
+
+          setSalesReturns((previous) =>
+            previous.map((item) =>
+              item._id === row._id || getReturnNumber(item) === returnNumber
+                ? postedReturn && typeof postedReturn === "object"
+                  ? postedReturn
+                  : { ...item, status: "POSTED" }
+                : item,
+            ),
+          );
+
+          toast.success("Sales return posted successfully");
+        } catch (error) {
+          console.error("Unable to post sales return:", error);
+
+          toast.error(getErrorMessage(error));
+
+          throw error;
+        }
+      },
+    });
+  }, []);
+
   const columns = useMemo(
     () => [
       {
@@ -221,6 +272,42 @@ function SalesReturnsList() {
       },
 
       {
+        key: "postAction",
+        label: "Action",
+        sortable: false,
+        render: (_, row) => {
+          const isCreated =
+            String(row.status || "CREATED").toUpperCase() === "CREATED";
+
+          if (!isCreated) {
+            return <span className="dl-muted-value">—</span>;
+          }
+
+          return (
+            <div
+              className="sip-cell"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <button
+                type="button"
+                className="sip-btn"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  handlePostReturn(row);
+                }}
+                title="Post this sales return"
+              >
+                <span className="sip-btn-icon">
+                  <Send size={14} strokeWidth={2.5} />
+                </span>
+                <span className="sip-btn-text">Post Return</span>
+              </button>
+            </div>
+          );
+        },
+      },
+
+      {
         key: "updateStock",
         label: "Stock Update",
         sortable: true,
@@ -236,7 +323,7 @@ function SalesReturnsList() {
         render: (value) => value || "—",
       },
     ],
-    [fetchFullSalesReturn],
+    [fetchFullSalesReturn, handlePostReturn],
   );
 
   const filters = [

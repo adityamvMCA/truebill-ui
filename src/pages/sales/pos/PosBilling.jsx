@@ -89,8 +89,22 @@ const fmtCurrency = (val) => {
   return "₹" + num.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 };
 
+const VALID_GST_RATES = new Set([0, 3, 5, 12, 18, 28]);
+
+const roundTo = (value, decimals = 2) => {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return 0;
+  const factor = 10 ** decimals;
+  return Math.round(num * factor) / factor;
+};
+
 const getTodayDate = () => {
-  return new Date().toISOString().slice(0, 10);
+  const now = new Date();
+  return [
+    now.getFullYear(),
+    String(now.getMonth() + 1).padStart(2, "0"),
+    String(now.getDate()).padStart(2, "0"),
+  ].join("-");
 };
 
 export default function PosBilling() {
@@ -133,6 +147,7 @@ export default function PosBilling() {
   });
   const [lastScannedId, setLastScannedId] = useState(null);
   const scannerInputRef = useRef(null);
+  const appliedScanQuantitiesRef = useRef(new Map());
 
   // State: Cart Items
   // [{ product, productId, name, productCode, unitRate, quantity, discountPercent, gstRate, lineTotal }]
@@ -176,26 +191,69 @@ export default function PosBilling() {
      1. Data Loading: Products, Categories, Customers
      ------------------------------------------------------------------------ */
   const loadInitialData = useCallback(async () => {
+    const extractProducts = (data) => {
+      if (Array.isArray(data)) return data;
+      if (Array.isArray(data?.data)) return data.data;
+      if (Array.isArray(data?.products)) return data.products;
+      return [];
+    };
+
+    const fetchAllActiveProducts = async () => {
+      const firstRes = await productApi.getAll({
+        page: 1,
+        limit: 100,
+        status: "ACTIVE",
+      });
+      const firstData = firstRes?.data;
+      const items = [...extractProducts(firstData)];
+      const totalPages = Math.max(
+        1,
+        Number(firstData?.pagination?.totalPages) || 1
+      );
+
+      if (totalPages > 1) {
+        const pagePromises = [];
+        for (let page = 2; page <= totalPages; page += 1) {
+          pagePromises.push(
+            productApi.getAll({ page, limit: 100, status: "ACTIVE" })
+          );
+        }
+        const restResults = await Promise.allSettled(pagePromises);
+        restResults.forEach((res) => {
+          if (res.status === "fulfilled" && res.value?.data) {
+            items.push(...extractProducts(res.value.data));
+          }
+        });
+      }
+
+      const unique = new Map();
+      items.forEach((item) => {
+        const id = String(item?._id || item?.id || "");
+        if (id && !unique.has(id)) {
+          unique.set(id, item);
+        }
+      });
+      return Array.from(unique.values());
+    };
+
     try {
       setLoadingProducts(true);
 
       const [prodRes, custRes, catRes] = await Promise.allSettled([
-        productApi.getAll({ limit: 250, status: "ACTIVE" }),
+        fetchAllActiveProducts(),
         customerApi.getAll({ limit: 100 }),
         productCategoryApi.getAll(),
       ]);
 
       // Handle products
-      if (prodRes.status === "fulfilled" && prodRes.value?.data) {
-        const prodData = prodRes.value.data;
-        const list = Array.isArray(prodData)
-          ? prodData
-          : Array.isArray(prodData.data)
-          ? prodData.data
-          : Array.isArray(prodData.products)
-          ? prodData.products
-          : [];
-        setProducts(list);
+      if (prodRes.status === "fulfilled") {
+        setProducts(prodRes.value);
+      } else {
+        console.error("Failed to load POS products:", prodRes.reason);
+        toast.error(
+          prodRes.reason?.response?.data?.message ||
+            "Failed to load products for POS"
+        );
       }
 
       // Handle customers
@@ -314,7 +372,9 @@ export default function PosBilling() {
       // F12 or Ctrl + Enter: Checkout / Save & Print
       else if (e.key === "F12" || (e.ctrlKey && e.key === "Enter")) {
         e.preventDefault();
-        handleSaveAndPrint();
+        if (!showPrintModal && !isSubmitting) {
+          handleSaveAndPrint();
+        }
       }
       // Escape: Close all modals & dropdowns
       else if (e.key === "Escape") {
@@ -398,8 +458,19 @@ export default function PosBilling() {
      ------------------------------------------------------------------------ */
   const applyScanLines = useCallback(
     (lines) => {
+      if (!Array.isArray(lines)) return;
+
       lines.forEach((line) => {
         if (!line.productId) return;
+        const lineKey = String(line.itemId || line.productId);
+        const totalQty = Math.max(1, Math.round(Number(line.quantity) || 1));
+        const alreadyApplied = appliedScanQuantitiesRef.current.get(lineKey) || 0;
+        const delta = totalQty - alreadyApplied;
+
+        if (delta <= 0) return;
+
+        appliedScanQuantitiesRef.current.set(lineKey, totalQty);
+
         const product = {
           _id: line.productId,
           name: line.name || line.barcode,
@@ -408,14 +479,14 @@ export default function PosBilling() {
           gstRate: line.gstRate || 0,
           unit: line.unit || "Pcs",
         };
-        const qty = Math.max(1, Math.round(line.quantity || 1));
-        addToCart(product, qty);
+        addToCart(product, delta);
       });
     },
     [addToCart]
   );
 
   const endScanSession = useCallback(() => {
+    appliedScanQuantitiesRef.current.clear();
     setShowMobileScan(false);
     setMobileScanKey((k) => k + 1); // reset panel for next use
   }, []);
@@ -596,6 +667,51 @@ export default function PosBilling() {
     });
   };
 
+  const handleQtyInputChange = (index, rawValue) => {
+    if (rawValue === "") {
+      setCartItems((prev) => {
+        const updated = [...prev];
+        const item = updated[index];
+        if (!item) return prev;
+        updated[index] = { ...item, quantity: "", lineTotal: 0 };
+        return updated;
+      });
+      return;
+    }
+
+    const parsed = Number(rawValue);
+    if (!Number.isFinite(parsed) || parsed < 0) return;
+
+    setCartItems((prev) => {
+      const updated = [...prev];
+      const item = updated[index];
+      if (!item) return prev;
+      const discountedRate = item.unitRate * (1 - item.discountPercent / 100);
+      const taxable = discountedRate * parsed;
+      const tax = taxable * (item.gstRate / 100);
+      const lineTotal = taxable + tax;
+
+      updated[index] = { ...item, quantity: parsed, lineTotal };
+      return updated;
+    });
+  };
+
+  const handleQtyInputBlur = (index) => {
+    setCartItems((prev) => {
+      const updated = [...prev];
+      const item = updated[index];
+      if (!item) return prev;
+      const parsed = Number(item.quantity);
+      if (!Number.isFinite(parsed) || parsed <= 0) {
+        const discountedRate = item.unitRate * (1 - item.discountPercent / 100);
+        const taxable = discountedRate * 1;
+        const tax = taxable * (item.gstRate / 100);
+        updated[index] = { ...item, quantity: 1, lineTotal: taxable + tax };
+      }
+      return updated;
+    });
+  };
+
   const updateItemRate = (index, newRate) => {
     const rate = Math.max(0, Number(newRate) || 0);
     setCartItems((prev) => {
@@ -645,7 +761,7 @@ export default function PosBilling() {
     let totalQty = 0;
 
     cartItems.forEach((item) => {
-      const itemQty = item.quantity;
+      const itemQty = Number(item.quantity) || 0;
       const discountedRate = item.unitRate * (1 - item.discountPercent / 100);
       const taxable = discountedRate * itemQty;
       const tax = taxable * (item.gstRate / 100);
@@ -692,7 +808,8 @@ export default function PosBilling() {
         const matchesName = p.name?.toLowerCase().includes(q);
         const matchesCode = p.productCode?.toLowerCase().includes(q);
         const matchesSku = p.sku?.toLowerCase().includes(q);
-        return matchesName || matchesCode || matchesSku;
+        const matchesBarcode = p.barcode?.toLowerCase().includes(q);
+        return matchesName || matchesCode || matchesSku || matchesBarcode;
       }
       return true;
     });
@@ -825,6 +942,15 @@ export default function PosBilling() {
     try {
       setIsSubmitting(true);
 
+      const validCartItems = cartItems.filter(
+        (item) => (Number(item.quantity) || 0) > 0
+      );
+
+      if (validCartItems.length === 0) {
+        toast.error("Please enter valid item quantities before saving");
+        return;
+      }
+
       const invoicePayload = {
         customerId: targetCustomerId,
         invoiceDate: getTodayDate(),
@@ -834,13 +960,19 @@ export default function PosBilling() {
         updateStock: true,
         action: "SAVE_AND_POST",
         notes: `POS Counter Sale | Payment: ${paymentMode} | Bill: ${billNumber}`,
-        items: cartItems.map((item) => ({
-          productId: item.productId,
-          quantity: Number(item.quantity),
-          unitRate: Number(item.unitRate),
-          discountPercent: Number(item.discountPercent || 0),
-          gstRate: Number(item.gstRate || 0),
-        })),
+        items: validCartItems.map((item) => {
+          const rawGst = Number(item.gstRate || 0);
+          return {
+            productId: item.productId,
+            quantity: roundTo(Math.max(0.001, Number(item.quantity) || 1), 3),
+            unitRate: roundTo(Math.max(0, Number(item.unitRate) || 0), 2),
+            discountPercent: roundTo(
+              Math.min(100, Math.max(0, Number(item.discountPercent) || 0)),
+              2
+            ),
+            gstRate: VALID_GST_RATES.has(rawGst) ? rawGst : 0,
+          };
+        }),
       };
 
       const response = await salesInvoiceApi.create(invoicePayload);
@@ -849,22 +981,39 @@ export default function PosBilling() {
       playSuccessBeep();
       toast.success("Invoice created successfully!");
 
+      let activeTenant = tenant;
+      try {
+        const sessionTenant = JSON.parse(
+          sessionStorage.getItem("selectedTenant") || "null"
+        );
+        if (sessionTenant && typeof sessionTenant === "object") {
+          activeTenant = sessionTenant;
+        }
+      } catch {
+        // ignore parse fallback
+      }
+
       const invoiceObj = {
         invoiceNumber: saved?.invoiceNumber || billNumber,
         invoiceDate: getTodayDate(),
         customerName: selectedCustomer?.customerName || "Walk-in Customer",
         customerPhone: selectedCustomer?.phone || "",
         customerGstNo: selectedCustomer?.gstNo || "",
-        items: cartItems,
+        items: validCartItems,
         totals,
         paymentMode,
         cashTendered: cashTendered ? Number(cashTendered) : totals.grandTotal,
         changeToReturn,
-        companyName: tenant?.companyName || tenant?.name || "TRUEBILL STORE",
-        companyAddress: tenant?.address || tenant?.city || "Retail Counter",
-        companyPhone: tenant?.phone || "",
-        companyGstin: tenant?.gstin || "",
-        upiId: tenant?.upiId || "merchant@upi",
+        companyName:
+          activeTenant?.businessName ||
+          activeTenant?.companyName ||
+          activeTenant?.name ||
+          "TRUEBILL STORE",
+        companyAddress:
+          activeTenant?.address || activeTenant?.city || "Retail Counter",
+        companyPhone: activeTenant?.phone || "",
+        companyGstin: activeTenant?.gstNo || activeTenant?.gstin || "",
+        upiId: activeTenant?.upiId || "merchant@upi",
       };
 
       setSavedInvoice(invoiceObj);
@@ -1299,7 +1448,8 @@ export default function PosBilling() {
                             min="1"
                             className="pos-qty-input"
                             value={item.quantity}
-                            onChange={(e) => updateItemQty(idx, Number(e.target.value))}
+                            onChange={(e) => handleQtyInputChange(idx, e.target.value)}
+                            onBlur={() => handleQtyInputBlur(idx)}
                           />
                           <button
                             type="button"

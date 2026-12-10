@@ -2158,6 +2158,7 @@ const FILTERS = [
       "UNPAID",
       "PARTIALLY_PAID",
       "PAID",
+      "SETTLED",
     ],
   },
   {
@@ -2187,7 +2188,7 @@ const isCreated = (invoice) =>
 const canReceivePayment = (row) =>
   row?.status === "POSTED" &&
   Number(row?.outstandingAmountPaise) > 0 &&
-  row?.paymentStatus !== "PAID";
+  !["PAID", "SETTLED"].includes(row?.paymentStatus);
 
 /* ------------------------------------------------------------------ */
 /* Response helpers                                                    */
@@ -2504,17 +2505,19 @@ function PaymentCell({
         </button>
       )}
 
-      {row.paymentStatus === "PAID" && (
+      {["PAID", "SETTLED"].includes(row.paymentStatus) && (
         <span
           className="sip-badge sip-badge-paid"
           title={
             receipts.length
               ? `Receipts: ${receipts.join(", ")}`
-              : "Fully received"
+              : row.paymentStatus === "SETTLED"
+                ? "Settled via return / receipt"
+                : "Fully received"
           }
         >
           <CheckCircle2 size={14} />
-          <span>{latest || "Received"}</span>
+          <span>{latest || (row.paymentStatus === "SETTLED" ? "Settled" : "Received")}</span>
 
           {receipts.length > 1 && (
             <em>+{receipts.length - 1}</em>
@@ -2523,7 +2526,7 @@ function PaymentCell({
       )}
 
       {latest &&
-        row.paymentStatus !== "PAID" && (
+        !["PAID", "SETTLED"].includes(row.paymentStatus) && (
           <span
             className="sip-badge sip-badge-receipt"
             title={`Receipts: ${receipts.join(", ")}`}
