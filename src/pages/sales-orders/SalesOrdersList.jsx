@@ -27,6 +27,8 @@ import routes from "../../config/routes";
 
 import SalesOrderWorkflowModal from "./SalesOrderWorkflowModal";
 import SalesOrderApprovalModal from "./SalesOrderApprovalModal";
+import { PrintInvoiceButton } from "../../invoice-templates/TemplateManager";
+import ShareInvoiceButton from "../../components/common/ShareInvoice/ShareInvoiceButton";
 
 import "./sales-orders-list.css";
 
@@ -1819,6 +1821,46 @@ function SalesOrdersList() {
         render: (value) => (
           <StatusField value={value} />
         ),
+      },
+      {
+        key: "print",
+        label: "Print",
+        sortable: false,
+        render: (_, row) =>
+          row.status === "CANCELLED" ? (
+            <span className="dl-muted-value">—</span>
+          ) : (
+            <div
+              className="sip-cell"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <PrintInvoiceButton
+                invoiceNumber={row.orderNumber}
+                invoice={row}
+                fetchInvoice={async (num) => {
+                  const res = await salesOrderApi.getOrder(num);
+                  return res?.data?.data || res?.data || row;
+                }}
+                kind="salesOrder"
+              />
+            </div>
+          ),
+      },
+      {
+        key: "share",
+        label: "Share",
+        sortable: false,
+        render: (_, row) =>
+          row.status === "CANCELLED" ? (
+            <span className="dl-muted-value">—</span>
+          ) : (
+            <div
+              className="sip-cell"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <ShareInvoiceButton row={row} docType="salesOrder" />
+            </div>
+          ),
       },
       {
         key: "sourceQuotationNumber",

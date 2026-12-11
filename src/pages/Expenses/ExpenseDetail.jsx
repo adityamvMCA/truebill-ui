@@ -17,6 +17,8 @@ import expenseApi from "../../services/modules/expenseApi";
 import Button from "../../components/common/Form/Button";
 import Textarea from "../../components/common/Form/Textarea";
 import ConfirmModal from "../../components/common/ConfirmModal/ConfirmModal";
+import { PrintDocument } from "../../invoice-templates/TemplateManager";
+import ShareInvoiceButton from "../../components/common/ShareInvoice/ShareInvoiceButton";
 
 import { STATUS_LABELS, formatPaise, getErrors } from "./expense.utils";
 
@@ -286,7 +288,15 @@ function ExpenseDetail() {
           </div>
         </div>
 
-        <div className="doc-header-actions">{actions}</div>
+        <div className="doc-header-actions">
+          {actions}
+          {expense && expense.status !== "CANCELLED" && (
+            <>
+              <PrintDocument invoice={expense} kind="expense" label="Print Voucher" />
+              <ShareInvoiceButton row={expense} docType="expense" />
+            </>
+          )}
+        </div>
       </header>
 
       {(loading || errors.length > 0) && (

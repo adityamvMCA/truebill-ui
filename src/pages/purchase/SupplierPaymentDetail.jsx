@@ -8,6 +8,8 @@ import routes from "../../config/routes";
 
 import Button from "../../components/common/Form/Button";
 import StatusField from "../../components/common/StatusField/StatusField";
+import { PrintDocument } from "../../invoice-templates/TemplateManager";
+import ShareInvoiceButton from "../../components/common/ShareInvoice/ShareInvoiceButton";
 
 import "../../styles/invoice-common1.css";
 
@@ -160,6 +162,12 @@ function SupplierPaymentDetail() {
 
         <div className="doc-header-actions">
           {payment && <StatusField value={payment.status} />}
+          {payment && (
+            <>
+              <PrintDocument invoice={payment} kind="supplierPayment" label="Print Voucher" />
+              <ShareInvoiceButton row={payment} docType="supplierPayment" />
+            </>
+          )}
         </div>
       </header>
 

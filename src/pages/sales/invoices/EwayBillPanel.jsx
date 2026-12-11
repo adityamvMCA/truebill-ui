@@ -12,6 +12,8 @@ import EntitySearchPicker from "../../../components/common/EntitySearchPicker/En
 
 import salesInvoiceApi from "../../../services/modules/salesInvoiceApi";
 import transporterApi from "../../../services/modules/transporterApi";
+import { PrintDocument } from "../../../invoice-templates/TemplateManager";
+import ShareInvoiceButton from "../../../components/common/ShareInvoice/ShareInvoiceButton";
 
 import { formatPaise, getErrors } from "./salesInvoiceUtils";
 
@@ -1057,6 +1059,9 @@ export default function EwayBillPanel({ invoice, disabled, onUpdated }) {
             </Button>
           </>
         )}
+
+        <PrintDocument invoice={invoice} kind="eway" label="Print E-Way Bill" />
+        <ShareInvoiceButton row={invoice} docType="eway" label="Share E-Way" />
       </div>
 
       {!posted && (

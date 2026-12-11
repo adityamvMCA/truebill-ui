@@ -9,7 +9,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import toast from "react-hot-toast";
 
@@ -18,6 +18,7 @@ import Input from "../../components/common/Form/Input";
 import Textarea from "../../components/common/Form/Textarea";
 import BoxModal from "../../components/common/Modal/BoxModal";
 import StatusField from "../../components/common/StatusField/StatusField";
+import EntitySearchPicker from "../../components/common/EntitySearchPicker/EntitySearchPicker";
 
 import { PrintDocument } from "../../invoice-templates/TemplateManager";
 import ShareInvoiceButton from "../../components/common/ShareInvoice/ShareInvoiceButton";
@@ -140,15 +141,55 @@ function PurchaseReturnModal({
     return () => controller.abort();
   }, [isOpen, isView, editData?.returnNumber]);
 
-  const loadBill = async () => {
+  const fetchPurchaseBillOptions = useCallback(
+    async ({ search, page, limit, signal }) => {
+      const response = await api.purchaseReturn.getBills(
+        {
+          search,
+          page,
+          limit,
+          status: "POSTED",
+        },
+        { signal },
+      );
+
+      const body = response?.data;
+      const data = Array.isArray(body?.data)
+        ? body.data
+        : Array.isArray(body?.bills)
+          ? body.bills
+          : Array.isArray(body)
+            ? body
+            : [];
+      const pagination = body?.pagination || body?.data?.pagination;
+      const total = Number(
+        pagination?.total ??
+          pagination?.totalRecords ??
+          pagination?.totalItems ??
+          data.length,
+      );
+
+      return {
+        data,
+        total: Number.isFinite(total) ? Math.max(0, total) : data.length,
+      };
+    },
+    [],
+  );
+
+  const loadBill = async (overrideBillNumber) => {
     if (loadingRef.current || savingRef.current || retryOnly || isView) {
       return;
     }
 
-    const billNumber = form.billNumber.trim();
+    const billNumber = String(
+      typeof overrideBillNumber === "string"
+        ? overrideBillNumber
+        : form.billNumber,
+    ).trim();
 
     if (!billNumber) {
-      toast.error("Enter a Purchase Bill number");
+      toast.error("Select a Purchase Bill number");
       return;
     }
 
@@ -708,20 +749,57 @@ function PurchaseReturnModal({
               />
 
               <div className="pr-bill-search">
-                <Input
+                <EntitySearchPicker
                   label="Purchase Bill Number"
-                  name="billNumber"
-                  value={form.billNumber}
-                  onChange={handleFormChange}
-                  placeholder="Enter the exact bill number"
+                  placeholder="Search posted bill by number, supplier, or invoice..."
+                  fetchOptions={fetchPurchaseBillOptions}
+                  getOptionId={(b) => b?.billNumber || String(b?._id || "")}
+                  getOptionLabel={(b) =>
+                    b
+                      ? `${b.billNumber} — ${b.supplierName || "Supplier"}`
+                      : ""
+                  }
+                  getOptionSubtitle={(b) =>
+                    b
+                      ? `${b.supplierInvoiceNumber ? `Inv: ${b.supplierInvoiceNumber} · ` : ""}${formatDate(b.billDate)} · Total: ${formatMoney(b.totalAmountPaise)}`
+                      : ""
+                  }
+                  selectedIds={form.billNumber ? [form.billNumber] : []}
+                  selectedLabel={
+                    form.billNumber
+                      ? bill?.billNumber === form.billNumber
+                        ? `${bill.billNumber} — ${bill.supplierName || "Supplier"}`
+                        : form.billNumber
+                      : ""
+                  }
+                  onToggle={(id, selectedBill) => {
+                    if (locked) return;
+                    if (!id || !selectedBill) {
+                      setForm((previous) => ({ ...previous, billNumber: "" }));
+                      setBill(null);
+                      setLines([]);
+                      setInlineError("");
+                      attemptRef.current = null;
+                      return;
+                    }
+                    const selectedNo = selectedBill.billNumber || id;
+                    setForm((previous) => ({
+                      ...previous,
+                      billNumber: selectedNo,
+                    }));
+                    setInlineError("");
+                    attemptRef.current = null;
+                    void loadBill(selectedNo);
+                  }}
+                  multiple={false}
                   disabled={locked}
-                  required
+                  emptyMessage="No posted purchase bills found."
                 />
 
                 <Button
                   type="button"
                   variant="primary"
-                  onClick={loadBill}
+                  onClick={() => void loadBill()}
                   loading={loading}
                   disabled={locked || !form.billNumber.trim()}
                 >

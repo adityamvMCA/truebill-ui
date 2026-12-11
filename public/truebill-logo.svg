@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <!-- Clean white circular background -->
+  <circle cx="256" cy="256" r="244" fill="#FFFFFF" />
+  <!-- Outer dark navy ring & inner cyan ring -->
+  <circle cx="256" cy="256" r="230" stroke="#0E2642" stroke-width="14" />
+  <circle cx="256" cy="256" r="209" stroke="#06A8EE" stroke-width="10" />
+
+  <!-- Bold dark navy T -->
+  <path
+    d="M156 130C156 123.373 161.373 118 168 118H264C270.627 118 276 123.373 276 130V149C276 155.627 270.627 161 264 161H235V256C235 262.627 229.627 268 223 268H209C202.373 268 197 262.627 197 256V161H168C161.373 161 156 155.627 156 149V130Z"
+    fill="#0E2642"
+  />
+
+  <!-- Crisp white knockout separating the checkmark from T -->
+  <path
+    d="M218 224L250 256L344 156"
+    stroke="#FFFFFF"
+    stroke-width="52"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+
+  <!-- Sky blue checkmark -->
+  <path
+    d="M218 224L250 256L344 156"
+    stroke="#06A8EE"
+    stroke-width="34"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+
+  <!-- Truebill wordmark -->
+  <text
+    x="256"
+    y="354"
+    text-anchor="middle"
+    font-family="'Poppins', 'Plus Jakarta Sans', 'Inter', 'Segoe UI', Arial, sans-serif"
+    font-size="72"
+    font-weight="800"
+    letter-spacing="-1.5"
+  >
+    <tspan fill="#0E2642">True</tspan><tspan fill="#06A8EE">bill</tspan>
+  </text>
+</svg>

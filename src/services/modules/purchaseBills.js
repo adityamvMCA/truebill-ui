@@ -6,8 +6,9 @@ const purchaseBillApi = {
   // GET /api/purchase-bills
   // Params: page, limit, search, supplierId, status,
   // paymentStatus, fromDate, toDate
-  getAll: (params = {}) =>
+  getAll: (params = {}, config = {}) =>
     apiClient.get("/purchase-bills", {
+      ...config,
       params,
     }),
 

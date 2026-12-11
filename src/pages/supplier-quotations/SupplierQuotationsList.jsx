@@ -471,6 +471,8 @@ import ConfirmModal from "../../components/common/ConfirmModal/ConfirmModal";
 import { saveCsvFile } from "../../components/common/DataList/fileDownload";
 
 import api from "../../services/api";
+import { PrintInvoiceButton } from "../../invoice-templates/TemplateManager";
+import ShareInvoiceButton from "../../components/common/ShareInvoice/ShareInvoiceButton";
 
 import {
   SUPPLIER_QUOTATION_BASE,
@@ -1423,6 +1425,46 @@ function SupplierQuotationsList() {
             value={value || "CREATED"}
           />
         ),
+      },
+      {
+        key: "print",
+        label: "Print",
+        sortable: false,
+        render: (_, row) =>
+          row.status === "CANCELLED" ? (
+            <span className="dl-muted-value">—</span>
+          ) : (
+            <div
+              className="sip-cell"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <PrintInvoiceButton
+                invoiceNumber={row.quotationNumber}
+                invoice={row}
+                fetchInvoice={async (num) => {
+                  const res = await api.supplierQuotation.getByNumber(num);
+                  return getDocument(res) || res?.data?.data || res?.data || row;
+                }}
+                kind="supplierQuotation"
+              />
+            </div>
+          ),
+      },
+      {
+        key: "share",
+        label: "Share",
+        sortable: false,
+        render: (_, row) =>
+          row.status === "CANCELLED" ? (
+            <span className="dl-muted-value">—</span>
+          ) : (
+            <div
+              className="sip-cell"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <ShareInvoiceButton row={row} docType="supplierQuotation" />
+            </div>
+          ),
       },
       {
         key: "paymentTerms",

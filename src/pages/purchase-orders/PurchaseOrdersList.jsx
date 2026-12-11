@@ -384,6 +384,8 @@ import Button from "../../components/common/Form/Button";
 import { saveCsvFile } from "../../components/common/DataList/fileDownload";
 
 import api from "../../services/api";
+import { PrintInvoiceButton } from "../../invoice-templates/TemplateManager";
+import ShareInvoiceButton from "../../components/common/ShareInvoice/ShareInvoiceButton";
 
 import {
   PURCHASE_ORDER_BASE,
@@ -1512,6 +1514,46 @@ function PurchaseOrdersList() {
             value={value || "CREATED"}
           />
         ),
+      },
+      {
+        key: "print",
+        label: "Print",
+        sortable: false,
+        render: (_, row) =>
+          row.status === "CANCELLED" ? (
+            <span className="dl-muted-value">—</span>
+          ) : (
+            <div
+              className="sip-cell"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <PrintInvoiceButton
+                invoiceNumber={row.orderNumber}
+                invoice={row}
+                fetchInvoice={async (num) => {
+                  const res = await api.purchaseOrder.getByNumber(num);
+                  return getDocument(res) || res?.data?.data || res?.data || row;
+                }}
+                kind="purchaseOrder"
+              />
+            </div>
+          ),
+      },
+      {
+        key: "share",
+        label: "Share",
+        sortable: false,
+        render: (_, row) =>
+          row.status === "CANCELLED" ? (
+            <span className="dl-muted-value">—</span>
+          ) : (
+            <div
+              className="sip-cell"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <ShareInvoiceButton row={row} docType="purchaseOrder" />
+            </div>
+          ),
       },
       {
         key: "createdAt",

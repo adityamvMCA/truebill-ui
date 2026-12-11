@@ -294,3 +294,153 @@ export const SAMPLE_GOODS_RECEIPT = {
   totalAmountPaise: 2050000,
   notes: 'Gate entry verified. Weighbridge slip attached: #WB-4491.',
 };
+
+export const SAMPLE_SALES_ORDER = {
+  ...SAMPLE_INVOICE,
+  _id: 'so_sample_001',
+  orderNumber: 'SO-2026-0018',
+  orderDate: '2026-10-25T00:00:00.000Z',
+  expectedDeliveryDate: '2026-11-02T00:00:00.000Z',
+  sourceQuotationNumber: 'SQ-2026-0012',
+  status: 'CONFIRMED',
+};
+
+export const SAMPLE_SALES_QUOTATION = {
+  ...SAMPLE_INVOICE,
+  _id: 'sq_sample_001',
+  quotationNumber: 'SQ-2026-0012',
+  revision: 1,
+  quotationDate: '2026-10-22T00:00:00.000Z',
+  validUntil: '2026-11-15T00:00:00.000Z',
+  enquiryReference: 'ENQ-441',
+  status: 'ISSUED',
+};
+
+export const SAMPLE_PURCHASE_ORDER = {
+  ...SAMPLE_PURCHASE_BILL,
+  _id: 'po_sample_001',
+  orderNumber: 'PO-2026-0054',
+  orderDate: '2026-10-20T00:00:00.000Z',
+  expectedDeliveryDate: '2026-10-28T00:00:00.000Z',
+  sourceQuotationNumber: 'SUPQ-2026-019',
+  deliveryAddress: 'Warehouse Bay 4, Bengaluru, Karnataka - 560058',
+  status: 'CREATED',
+};
+
+export const SAMPLE_PURCHASE_REQUISITION = {
+  _id: 'prq_sample_001',
+  requisitionNumber: 'PRQ-2026-0011',
+  requisitionDate: '2026-10-18T00:00:00.000Z',
+  requiredByDate: '2026-10-25T00:00:00.000Z',
+  department: 'Production & Assembly',
+  requestedByName: 'Arun Verma',
+  priority: 'HIGH',
+  purpose: 'Monthly raw material restocking',
+  status: 'APPROVED',
+  items: [
+    { name: 'Kraft Paper Board 350 GSM', qty: 50, unit: 'KG', specification: '42 inch rolls' },
+    { name: 'Industrial Adhesive Grade-A', qty: 5, unit: 'DRUM', specification: '25L drums' },
+  ],
+  notes: 'Required before end of week.',
+};
+
+export const SAMPLE_PURCHASE_RFQ = {
+  _id: 'rfq_sample_001',
+  rfqNumber: 'RFQ-2026-0007',
+  rfqDate: '2026-10-19T00:00:00.000Z',
+  quotationDueDate: '2026-10-23T00:00:00.000Z',
+  sourceRequisitionNumber: 'PRQ-2026-0011',
+  deliveryAddress: 'Warehouse Bay 4, Peenya Industrial Area, Bengaluru - 560058',
+  paymentTerms: 'Net 30 Days',
+  deliveryTerms: 'FOR Destination',
+  status: 'ISSUED',
+  items: SAMPLE_PURCHASE_REQUISITION.items,
+  notes: 'Please quote GST, lead time, and validity.',
+};
+
+export const SAMPLE_SUPPLIER_QUOTATION = {
+  ...SAMPLE_PURCHASE_BILL,
+  _id: 'supq_sample_001',
+  quotationNumber: 'SUPQ-2026-019',
+  quotationDate: '2026-10-20T00:00:00.000Z',
+  validUntil: '2026-11-10T00:00:00.000Z',
+  sourceRfqNumber: 'RFQ-2026-0007',
+  status: 'CREATED',
+};
+
+export const SAMPLE_CUSTOMER_RECEIPT = {
+  _id: 'cr_sample_001',
+  receiptNumber: 'CR-2026-0041',
+  receiptDate: '2026-10-28T00:00:00.000Z',
+  customerName: 'Suraj Traders',
+  customerCode: 'CU001',
+  customerGstNo: '29AAKCS1234B1Z9',
+  billingAddress: '45, Residency Road, Bengaluru, Karnataka - 560025',
+  receiptLedgerName: 'HDFC Current Account',
+  receiptMethod: 'BANK_TRANSFER',
+  referenceNumber: 'UTR882394102',
+  amountPaise: 5900,
+  status: 'POSTED',
+  allocations: [
+    { invoiceNumber: 'SI007', amountPaise: 5900 },
+  ],
+  notes: 'Received full payment against Invoice SI007.',
+};
+
+export const SAMPLE_SUPPLIER_PAYMENT = {
+  _id: 'sp_sample_001',
+  paymentNumber: 'SP-2026-0029',
+  paymentDate: '2026-10-28T00:00:00.000Z',
+  supplierName: 'Apex Raw Materials Pvt Ltd',
+  supplierCode: 'SUP-012',
+  supplierGstNo: '29ABCDE1234F1Z5',
+  supplierAddress: 'Plot 14-B, Yeshwanthpur, Bengaluru - 560022',
+  paymentLedgerName: 'HDFC Current Account',
+  paymentMethod: 'UPI',
+  referenceNumber: 'UPI442091844',
+  amountPaise: 245000,
+  status: 'POSTED',
+  allocations: [
+    { billNumber: 'PB-2026-0042', supplierInvoiceNumber: 'INV/SUP/8842', amountPaise: 245000 },
+  ],
+  notes: 'Settled part payment towards PB-2026-0042.',
+};
+
+export const SAMPLE_ACCOUNTING_NOTE = {
+  _id: 'cn_sample_001',
+  noteNumber: 'CN-2026-0014',
+  noteType: 'CREDIT_NOTE',
+  partyType: 'CUSTOMER',
+  partyName: 'Suraj Traders',
+  partyGstin: '29AAKCS1234B1Z9',
+  noteDate: '2026-10-28T00:00:00.000Z',
+  reason: 'RATE_DIFFERENCE',
+  originalDocNumber: 'SI007',
+  lines: [
+    { description: 'Rate difference adjustment on Notebook A5', hsnSac: '4820', taxablePaise: 10000, gstRate: 18, cgstPaise: 900, sgstPaise: 900, igstPaise: 0, lineTotalPaise: 11800 },
+  ],
+  totalTaxablePaise: 10000,
+  totalTaxPaise: 1800,
+  totalAmountPaise: 11800,
+  status: 'POSTED',
+  narration: 'Agreed price revision credit note.',
+};
+
+export const SAMPLE_EXPENSE = {
+  _id: 'exp_sample_001',
+  expenseNumber: 'EXP-2026-0033',
+  expenseDate: '2026-10-28T00:00:00.000Z',
+  payeeName: 'City Power & Utilities',
+  paymentMode: 'PAID',
+  paymentMethod: 'BANK_TRANSFER',
+  paymentLedgerName: 'Petty Cash / Bank',
+  referenceNumber: 'BESCOM-8812',
+  lines: [
+    { ledgerName: 'Electricity & Water Charges', description: 'Office & warehouse power bill for Oct', amountPaise: 320000, gstRate: 0, taxPaise: 0, totalPaise: 320000 },
+  ],
+  taxableTotalPaise: 320000,
+  taxTotalPaise: 0,
+  totalAmountPaise: 320000,
+  status: 'APPROVED',
+  notes: 'Monthly electricity bill approved.',
+};

@@ -41,6 +41,8 @@ import salesInvoiceApi from "../../../services/modules/salesInvoiceApi";
 
 import EwayBillPanel from "./EwayBillPanel";
 import ScanBarcodeModal from "../../barcode/ScanBarcodeModal";
+import { PrintDocument } from "../../../invoice-templates/TemplateManager";
+import ShareInvoiceButton from "./ShareInvoice";
 
 import {
   SALES_PATHS,
@@ -2183,51 +2185,60 @@ function SalesInvoiceForm({
   /* ---------------------------------------------------------------- */
 
   const actionButtons = viewing ? (
-    invoice?.status === "CREATED" ? (
-      <>
-        {!invoice.sourceSalesOrderId && (
+    <>
+      {invoice?.status === "CREATED" && (
+        <>
+          {!invoice.sourceSalesOrderId && (
+            <Button
+              type="button"
+              variant="secondary"
+              icon={Save}
+              disabled={
+                transactionLocked ||
+                Boolean(confirmation)
+              }
+              onClick={() =>
+                navigate(
+                  SALES_PATHS.edit(
+                    invoice.invoiceNumber,
+                  ),
+                )
+              }
+            >
+              Edit Invoice
+            </Button>
+          )}
+
           <Button
             type="button"
-            variant="secondary"
-            icon={Save}
+            icon={Send}
             disabled={
               transactionLocked ||
               Boolean(confirmation)
             }
-            onClick={() =>
-              navigate(
-                SALES_PATHS.edit(
-                  invoice.invoiceNumber,
-                ),
-              )
+            loading={
+              savingAction ===
+              "POST_EXISTING"
             }
+            onClick={() => {
+              setErrors([]);
+              setConfirmation(
+                "post-existing",
+              );
+            }}
           >
-            Edit Invoice
+            Post Invoice
           </Button>
-        )}
+        </>
+      )}
 
-        <Button
-          type="button"
-          icon={Send}
-          disabled={
-            transactionLocked ||
-            Boolean(confirmation)
-          }
-          loading={
-            savingAction ===
-            "POST_EXISTING"
-          }
-          onClick={() => {
-            setErrors([]);
-            setConfirmation(
-              "post-existing",
-            );
-          }}
-        >
-          Post Invoice
-        </Button>
-      </>
-    ) : null
+      {invoice && invoice.status !== "CANCELLED" && (
+        <>
+          <PrintDocument invoice={invoice} kind="invoice" label="Print" />
+          <ShareInvoiceButton row={invoice} docType="invoice" />
+        </>
+      )}
+    </>
   ) : (
     <>
       <Button

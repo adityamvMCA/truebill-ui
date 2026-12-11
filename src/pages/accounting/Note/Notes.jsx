@@ -12,6 +12,8 @@ import {
 import toast from "react-hot-toast";
 
 import noteApi from "../../../services/modules/noteApi";
+import { PrintInvoiceButton } from "../../../invoice-templates/TemplateManager";
+import ShareInvoiceButton from "../../../components/common/ShareInvoice/ShareInvoiceButton";
 import { NOTE_LABELS, REASONS, formatDate, money } from "./noteUtils";
 import "./Notes.css";
 
@@ -218,6 +220,8 @@ export default function Notes() {
                   <th className="gs-num">Taxable</th>
                   <th className="gs-num">GST</th>
                   <th className="gs-num">Total</th>
+                  <th>Print</th>
+                  <th>Share</th>
                 </tr>
               </thead>
               <tbody>
@@ -246,6 +250,20 @@ export default function Notes() {
                     <td className="gs-num">{money(row.totalTaxablePaise)}</td>
                     <td className="gs-num">{money(row.totalTaxPaise)}</td>
                     <td className="gs-num"><strong>{money(row.totalAmountPaise)}</strong></td>
+                    <td onClick={(e) => e.stopPropagation()}>
+                      <PrintInvoiceButton
+                        invoiceNumber={row.noteNumber}
+                        invoice={row}
+                        fetchInvoice={async () => {
+                          const res = await noteApi.getById(row._id);
+                          return res?.data?.data || res?.data || row;
+                        }}
+                        kind="accountingNote"
+                      />
+                    </td>
+                    <td onClick={(e) => e.stopPropagation()}>
+                      <ShareInvoiceButton row={row} docType="accountingNote" />
+                    </td>
                   </tr>
                 ))}
               </tbody>

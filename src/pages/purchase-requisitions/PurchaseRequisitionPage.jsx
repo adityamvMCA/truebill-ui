@@ -26,6 +26,8 @@ import Select from "../../components/common/Form/Select";
 import Textarea from "../../components/common/Form/Textarea";
 import Button from "../../components/common/Form/Button";
 import StatusField from "../../components/common/StatusField/StatusField";
+import { PrintDocument } from "../../invoice-templates/TemplateManager";
+import ShareInvoiceButton from "../../components/common/ShareInvoice/ShareInvoiceButton";
 // Adjust this path to where your ConfirmModal lives
 import ConfirmModal from "../../components/common/ConfirmModal/ConfirmModal";
 
@@ -605,6 +607,13 @@ function PurchaseRequisitionPage({ mode = "create" }) {
             {isView ? (
               <>
                 {statusActions}
+
+                {document && document.status !== "CANCELLED" && (
+                  <>
+                    <PrintDocument invoice={document} kind="purchaseRequisition" label="Print" />
+                    <ShareInvoiceButton row={document} docType="purchaseRequisition" />
+                  </>
+                )}
 
                 <Button
                   type="button"

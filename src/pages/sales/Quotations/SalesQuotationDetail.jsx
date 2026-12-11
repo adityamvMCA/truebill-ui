@@ -7,6 +7,8 @@ import api from "../../../services/api";
 
 import Button from "../../../components/common/Form/Button";
 import StatusField from "../../../components/common/StatusField/StatusField";
+import { PrintDocument } from "../../../invoice-templates/TemplateManager";
+import ShareInvoiceButton from "../../../components/common/ShareInvoice/ShareInvoiceButton";
 
 import "../../../styles/invoice-common1.css";
 
@@ -211,6 +213,16 @@ function SalesQuotationDetail({ listPath = "/sales/quotations" }) {
 
         <div className="doc-header-actions">
           {quotation && <StatusField value={quotation.status} />}
+          {quotation && quotation.status !== "CANCELLED" && (
+            <>
+              <PrintDocument
+                invoice={quotation}
+                kind="salesQuotation"
+                label="Print Quotation"
+              />
+              <ShareInvoiceButton row={quotation} docType="salesQuotation" />
+            </>
+          )}
         </div>
       </header>
 

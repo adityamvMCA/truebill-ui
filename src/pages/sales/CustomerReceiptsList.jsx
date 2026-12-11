@@ -332,6 +332,8 @@ import toast from "react-hot-toast";
 
 import DataList from "../../components/common/DataList/DataList";
 import StatusField from "../../components/common/StatusField/StatusField";
+import { PrintInvoiceButton } from "../../invoice-templates/TemplateManager";
+import ShareInvoiceButton from "../../components/common/ShareInvoice/ShareInvoiceButton";
 
 import { saveCsvFile } from "../../components/common/DataList/fileDownload";
 import { generateReceiptsTallyXml, saveTallyXmlFile } from "../../utils/tallyExport";
@@ -1412,6 +1414,40 @@ function CustomerReceiptsList() {
           <StatusField
             value={value}
           />
+        ),
+      },
+      {
+        key: "print",
+        label: "Print",
+        sortable: false,
+        render: (_, row) => (
+          <div
+            className="sip-cell"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <PrintInvoiceButton
+              invoiceNumber={row.receiptNumber}
+              invoice={row}
+              fetchInvoice={async (num) => {
+                const res = await api.customerReceipt.getByNumber(num);
+                return res?.data?.data || res?.data || row;
+              }}
+              kind="customerReceipt"
+            />
+          </div>
+        ),
+      },
+      {
+        key: "share",
+        label: "Share",
+        sortable: false,
+        render: (_, row) => (
+          <div
+            className="sip-cell"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <ShareInvoiceButton row={row} docType="customerReceipt" />
+          </div>
         ),
       },
 

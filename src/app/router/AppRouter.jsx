@@ -43,6 +43,7 @@ import BankLedger from "../../pages/accounting/BankLedger";
 import SalesInvoiceCreate from "../../pages/sales/invoices/SalesInvoiceCreate";
 import SalesInvoicesList from "../../pages/sales/invoices/SalesInvoicesList";
 import PosBilling from "../../pages/sales/pos/PosBilling";
+import QuickBill from "../../pages/sales/quick-bill/QuickBill";
 import Employees from "../../pages/hr/Employees";
 import Payroll from "../../pages/hr/Payroll";
 import SalesOrderCreation from "../../pages/sales-orders/SalesOrderCreation";
@@ -434,6 +435,11 @@ const AppRouter = () => (
           <Route
             path={routes.sales.pos}
             element={gated("sales.invoices", <PosBilling />)}
+          />
+
+          <Route
+            path={routes.sales.quickBill}
+            element={gated("sales.invoices", <QuickBill />)}
           />
 
           <Route

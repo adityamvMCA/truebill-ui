@@ -16,6 +16,8 @@ import StatusField from "../../components/common/StatusField/StatusField";
 import ConfirmModal from "../../components/common/ConfirmModal/ConfirmModal";
 
 import api from "../../services/api";
+import { PrintInvoiceButton } from "../../invoice-templates/TemplateManager";
+import ShareInvoiceButton from "../../components/common/ShareInvoice/ShareInvoiceButton";
 
 import {
   REQUISITION_BASE,
@@ -267,6 +269,48 @@ function PurchaseRequisitionsList() {
         render: (value) => (
           <StatusField value={value || "CREATED"} />
         ),
+      },
+
+      {
+        key: "print",
+        label: "Print",
+        sortable: false,
+        render: (_, row) =>
+          row.status === "CANCELLED" ? (
+            <span className="dl-muted-value">—</span>
+          ) : (
+            <div
+              className="sip-cell"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <PrintInvoiceButton
+                invoiceNumber={row.requisitionNumber}
+                invoice={row}
+                fetchInvoice={async (num) => {
+                  const res = await api.purchaseRequisition.getByNumber(num);
+                  return getDocument(res) || res?.data?.data || res?.data || row;
+                }}
+                kind="purchaseRequisition"
+              />
+            </div>
+          ),
+      },
+
+      {
+        key: "share",
+        label: "Share",
+        sortable: false,
+        render: (_, row) =>
+          row.status === "CANCELLED" ? (
+            <span className="dl-muted-value">—</span>
+          ) : (
+            <div
+              className="sip-cell"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <ShareInvoiceButton row={row} docType="purchaseRequisition" />
+            </div>
+          ),
       },
 
       {

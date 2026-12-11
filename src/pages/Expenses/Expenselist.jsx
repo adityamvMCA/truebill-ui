@@ -12,6 +12,8 @@ import { STATUS_LABELS, formatPaise } from "./expense.utils";
 
 import "./expense.css";
 import expenseApi from "../../services/modules/expenseApi";
+import { PrintInvoiceButton } from "../../invoice-templates/TemplateManager";
+import ShareInvoiceButton from "../../components/common/ShareInvoice/ShareInvoiceButton";
 
 const getErrorMessage = (error) => {
   const responseData = error?.response?.data;
@@ -275,6 +277,48 @@ function ExpenseList() {
             {STATUS_LABELS[value] || value || "N/A"}
           </span>
         ),
+      },
+
+      {
+        key: "print",
+        label: "Print",
+        sortable: false,
+        render: (_, row) =>
+          row.status === "CANCELLED" ? (
+            <span className="dl-muted-value">—</span>
+          ) : (
+            <div
+              className="sip-cell"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <PrintInvoiceButton
+                invoiceNumber={row.expenseNumber}
+                invoice={row}
+                fetchInvoice={async (num) => {
+                  const res = await expenseApi.getByNumber(num);
+                  return res?.data?.data || res?.data || row;
+                }}
+                kind="expense"
+              />
+            </div>
+          ),
+      },
+
+      {
+        key: "share",
+        label: "Share",
+        sortable: false,
+        render: (_, row) =>
+          row.status === "CANCELLED" ? (
+            <span className="dl-muted-value">—</span>
+          ) : (
+            <div
+              className="sip-cell"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <ShareInvoiceButton row={row} docType="expense" />
+            </div>
+          ),
       },
 
       {

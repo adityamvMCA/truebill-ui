@@ -44,6 +44,7 @@ import {
   X,
   Paperclip,
   Send,
+  ExternalLink,
 } from "lucide-react";
 
 import toast from "react-hot-toast";
@@ -66,6 +67,8 @@ import shareApi from "../../../services/modules/shareApi";
 
 import { DELIVERY_TEMPLATES } from "../../../invoice-templates/deliveryNote.templates";
 import { useSelectedTemplates } from "../../../invoice-templates/TemplateManager";
+import { getTenantCompany } from "../../../invoice-templates/tenantCompany";
+import { STORAGE_KEY } from "../../../invoice-templates/templates.config";
 
 import "./ShareDeliveryNote.css";
 
@@ -267,6 +270,15 @@ const useCustomerContact = (row) => {
 
 export const SHARE_ACTIONS = [
   {
+    key: "open-browser",
+    label: "Open in Web Browser",
+    hint: "View, Print or Download",
+    icon: ExternalLink,
+    channel: "browser",
+    kind: "invoice",
+    tone: "blue",
+  },
+  {
     key: "pdf-whatsapp",
     label: "Share Delivery Note PDF",
     hint: "Send via WhatsApp",
@@ -329,9 +341,12 @@ export const buildDeliveryShareContent = (row, action) => {
   const whatsapp = action.channel === "whatsapp";
   const bold = (text) => (whatsapp ? `*${text}*` : text);
 
+  const senderCompany = getTenantCompany()?.name;
+  const fromSuffix = senderCompany ? ` from ${senderCompany}` : "";
+
   if (action.kind === "invoice") {
     return {
-      subject: `Delivery Note ${no} from TrustIQ`,
+      subject: `Delivery Note ${no}${fromSuffix}`,
       body: [
         `Hello ${customer},`,
         ``,
@@ -1084,8 +1099,34 @@ export default function ShareDeliveryNoteButton({ row, disabled = false, onSend 
             role="menuitem"
             className="shr-item"
             disabled={Boolean(reason)}
-            onClick={() => {
+            onClick={async () => {
               setMenu(null);
+              if (action.key === "open-browser") {
+                const toastId = toast.loading("Opening delivery note in browser...");
+                try {
+                  const res = await shareApi.getDocumentLink("delivery", row.deliveryNoteNumber);
+                  const token = res?.data?.token;
+                  if (token && window.location?.origin?.startsWith("http")) {
+                    let targetUrl = `${window.location.origin}/print/delivery/${encodeURIComponent(token)}`;
+                    try {
+                      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+                      if (saved?.delivery) {
+                        targetUrl += `?templateId=${encodeURIComponent(saved.delivery)}`;
+                      }
+                    } catch {}
+                    openLink(targetUrl);
+                    toast.success("Opened in new browser tab!", { id: toastId });
+                    return;
+                  }
+                  const blob = await createDeliveryNotePdf(row.deliveryNoteNumber);
+                  const url = URL.createObjectURL(new Blob([blob], { type: "application/pdf" }));
+                  openLink(url);
+                  toast.success("Opened in new browser tab!", { id: toastId });
+                } catch {
+                  toast.error("Failed to open delivery note preview", { id: toastId });
+                }
+                return;
+              }
               setActive(action);
             }}
           >

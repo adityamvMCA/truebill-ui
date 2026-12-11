@@ -12,6 +12,8 @@ import routes from "../../config/routes";
 
 import Button from "../../components/common/Form/Button";
 import StatusField from "../../components/common/StatusField/StatusField";
+import { PrintDocument } from "../../invoice-templates/TemplateManager";
+import ShareInvoiceButton from "../../components/common/ShareInvoice/ShareInvoiceButton";
 
 import "../../styles/invoice-common1.css";
 
@@ -176,6 +178,12 @@ function CustomerReceiptDetail() {
         <div className="doc-header-actions">
           {receipt && (
             <StatusField value={receipt.status} />
+          )}
+          {receipt && (
+            <>
+              <PrintDocument invoice={receipt} kind="customerReceipt" label="Print Receipt" />
+              <ShareInvoiceButton row={receipt} docType="customerReceipt" />
+            </>
           )}
         </div>
       </header>

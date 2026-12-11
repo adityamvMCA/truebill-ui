@@ -98,7 +98,20 @@ export default function DeliveryNoteTemplate({
   const co = { ...COMPANY, ...tenant, ...company };
   const dn = invoice.deliveryNote || {};
   const items = deliveryItems(invoice.items);
-  const dispatched = dn.status && dn.status !== "NOT_DISPATCHED";
+  const dnStatus = dn.status || invoice.status || "NOT_DISPATCHED";
+  const dnNo = dn.dnNumber || invoice.deliveryNoteNumber || invoice.invoiceNumber;
+  const dnDate = dn.dnDate || invoice.deliveryDate || invoice.invoiceDate;
+  const orderRef = invoice.poNumber || dn.poNumber || invoice.sourceSalesOrderNumber;
+  const orderDate = invoice.poDate || dn.poDate || invoice.expectedDeliveryDate;
+  const vehicleNo = dn.vehicleNumber || invoice.vehicleNumber;
+  const transportMode = dn.transportMode || invoice.transportMode;
+  const transporter = dn.transporterName || invoice.transporterName;
+  const deliveredBy = dn.deliveredBy || invoice.driverName || invoice.contactPerson;
+  const phone = invoice.customerPhone || invoice.contactPhone;
+  const dispatched =
+    dnStatus &&
+    dnStatus !== "NOT_DISPATCHED" &&
+    dnStatus !== "CREATED";
   const showRemarks = items.some((it) => it.remarks);
 
   return (
@@ -115,8 +128,8 @@ export default function DeliveryNoteTemplate({
         title={cfg.title || DN_LABELS.title}
         right={
           <div className="sm" style={{ marginTop: 4 }}>
-            <span className="chip" data-s={dn.status}>
-              {(dn.status || "NOT_DISPATCHED").replace("_", " ")}
+            <span className="chip" data-s={dnStatus}>
+              {String(dnStatus).replace(/_/g, " ")}
             </span>
           </div>
         }
@@ -126,9 +139,7 @@ export default function DeliveryNoteTemplate({
         <div className="box">
           <h4>{DN_LABELS.deliverTo}</h4>
           <b>{invoice.customerName}</b>
-          {invoice.customerPhone && (
-            <div className="sm">{invoice.customerPhone}</div>
-          )}
+          {phone && <div className="sm">{phone}</div>}
           <div className="sm pre">
             {addrText(invoice.shippingAddress) ||
               addrText(invoice.billingAddress)}
@@ -142,13 +153,14 @@ export default function DeliveryNoteTemplate({
         <div className="box">
           <KV
             rows={[
-              [DN_LABELS.challanNo, dn.dnNumber || invoice.invoiceNumber],
-              [DN_LABELS.date, fmtDate(dn.dnDate || invoice.invoiceDate)],
-              [DN_LABELS.poNo, invoice.poNumber || dn.poNumber],
+              [DN_LABELS.challanNo, dnNo],
+              [DN_LABELS.date, fmtDate(dnDate)],
+              [DN_LABELS.poNo, orderRef],
               [
-                DN_LABELS.poDate,
-                (invoice.poDate || dn.poDate) &&
-                  fmtDate(invoice.poDate || dn.poDate),
+                invoice.expectedDeliveryDate && !invoice.poDate
+                  ? "Expected Delivery"
+                  : DN_LABELS.poDate,
+                orderDate && fmtDate(orderDate),
               ],
             ]}
           />
@@ -156,10 +168,10 @@ export default function DeliveryNoteTemplate({
         <div className="box">
           <KV
             rows={[
-              [DN_LABELS.vehicleNo, dn.vehicleNumber],
-              [DN_LABELS.transportMode, dn.transportMode],
-              [DN_LABELS.transporter, dn.transporterName],
-              [DN_LABELS.deliveredBy, dn.deliveredBy],
+              [DN_LABELS.vehicleNo, vehicleNo],
+              [DN_LABELS.transportMode, transportMode],
+              [DN_LABELS.transporter, transporter],
+              [DN_LABELS.deliveredBy, deliveredBy],
             ]}
           />
         </div>

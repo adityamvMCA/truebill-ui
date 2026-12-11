@@ -920,24 +920,9 @@ export default function PosBilling() {
       return;
     }
 
-    // Resolve Customer ID
-    let targetCustomerId = selectedCustomer?._id;
-    if (!targetCustomerId || targetCustomerId === "walkin_cash_sale") {
-      // Find or create real walk-in customer in database
-      const realCustomer = customers.find(
-        (c) =>
-          c.customerName?.toLowerCase().includes("cash") ||
-          c.customerName?.toLowerCase().includes("walk")
-      );
-      if (realCustomer?._id) {
-        targetCustomerId = realCustomer._id;
-      } else if (customers[0]?._id) {
-        targetCustomerId = customers[0]._id;
-      } else {
-        toast.error("Please select or add a customer first");
-        return;
-      }
-    }
+    // Resolve Customer ID vs Walk-in Quick Bill
+    const isWalkIn =
+      !selectedCustomer?._id || selectedCustomer._id === "walkin_cash_sale";
 
     try {
       setIsSubmitting(true);
@@ -951,32 +936,55 @@ export default function PosBilling() {
         return;
       }
 
-      const invoicePayload = {
-        customerId: targetCustomerId,
-        invoiceDate: getTodayDate(),
-        dueDate: getTodayDate(),
-        paymentTerms: "Due on Receipt",
-        taxMode: "INTRA_STATE",
-        updateStock: true,
-        action: "SAVE_AND_POST",
-        notes: `POS Counter Sale | Payment: ${paymentMode} | Bill: ${billNumber}`,
-        items: validCartItems.map((item) => {
-          const rawGst = Number(item.gstRate || 0);
-          return {
-            productId: item.productId,
-            quantity: roundTo(Math.max(0.001, Number(item.quantity) || 1), 3),
-            unitRate: roundTo(Math.max(0, Number(item.unitRate) || 0), 2),
-            discountPercent: roundTo(
-              Math.min(100, Math.max(0, Number(item.discountPercent) || 0)),
-              2
-            ),
-            gstRate: VALID_GST_RATES.has(rawGst) ? rawGst : 0,
-          };
-        }),
-      };
+      const itemsPayload = validCartItems.map((item) => {
+        const rawGst = Number(item.gstRate || 0);
+        return {
+          productId: item.productId,
+          quantity: roundTo(Math.max(0.001, Number(item.quantity) || 1), 3),
+          unitRate: roundTo(Math.max(0, Number(item.unitRate) || 0), 2),
+          discountPercent: roundTo(
+            Math.min(100, Math.max(0, Number(item.discountPercent) || 0)),
+            2
+          ),
+          gstRate: VALID_GST_RATES.has(rawGst) ? rawGst : 0,
+        };
+      });
 
-      const response = await salesInvoiceApi.create(invoicePayload);
-      const saved = response?.data?.data || response?.data;
+      const posNotes = `POS Counter Sale | Payment: ${paymentMode} | Bill: ${billNumber}`;
+
+      let saved;
+      if (isWalkIn) {
+        const response = await salesInvoiceApi.quickBill({
+          customerName:
+            selectedCustomer?.customerName &&
+            selectedCustomer.customerName !== "Walk-in Customer (Cash Sale)"
+              ? selectedCustomer.customerName
+              : "Walk-in Customer",
+          saveAsCustomer: false,
+          invoiceDate: getTodayDate(),
+          dueDate: getTodayDate(),
+          paymentTerms: "Due on Receipt",
+          taxMode: "INTRA_STATE",
+          updateStock: true,
+          paymentMode,
+          notes: posNotes,
+          items: itemsPayload,
+        });
+        saved = response?.data?.invoice || response?.data?.data || response?.data;
+      } else {
+        const response = await salesInvoiceApi.create({
+          customerId: selectedCustomer._id,
+          invoiceDate: getTodayDate(),
+          dueDate: getTodayDate(),
+          paymentTerms: "Due on Receipt",
+          taxMode: "INTRA_STATE",
+          updateStock: true,
+          action: "SAVE_AND_POST",
+          notes: posNotes,
+          items: itemsPayload,
+        });
+        saved = response?.data?.invoice || response?.data?.data || response?.data;
+      }
 
       playSuccessBeep();
       toast.success("Invoice created successfully!");

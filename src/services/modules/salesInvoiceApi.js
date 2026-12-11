@@ -95,6 +95,14 @@ const salesInvoiceApi = {
     });
   },
 
+  quickBill(payload) {
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+      throw new Error("Quick bill payload is required");
+    }
+
+    return apiClient.post(`${BASE_PATH}/quick-bill`, payload);
+  },
+
   /* ==========================================
      CREATE FROM SALES ORDER
 

@@ -9,6 +9,16 @@ import {
   PURCHASE_RETURN_TEMPLATES,
   SALES_RETURN_TEMPLATES,
   GOODS_RECEIPT_TEMPLATES,
+  SALES_ORDER_TEMPLATES,
+  SALES_QUOTATION_TEMPLATES,
+  PURCHASE_ORDER_TEMPLATES,
+  CUSTOMER_RECEIPT_TEMPLATES,
+  SUPPLIER_PAYMENT_TEMPLATES,
+  ACCOUNTING_NOTE_TEMPLATES,
+  EXPENSE_TEMPLATES,
+  PURCHASE_REQUISITION_TEMPLATES,
+  PURCHASE_RFQ_TEMPLATES,
+  SUPPLIER_QUOTATION_TEMPLATES,
   PAPERS,
   DEFAULTS,
 } from "./templates.config";
@@ -19,6 +29,22 @@ import PurchaseBillTemplate from "./PurchaseBillTemplate";
 import PurchaseReturnTemplate from "./PurchaseReturnTemplate";
 import SalesReturnTemplate from "./SalesReturnTemplate";
 import GoodsReceiptTemplate from "./GoodsReceiptTemplate";
+import {
+  SalesOrderTemplate,
+  SalesQuotationTemplate,
+  PurchaseOrderTemplate,
+  PurchaseRequisitionTemplate,
+  PurchaseRfqTemplate,
+  SupplierQuotationTemplate,
+} from "./CommercialOrderTemplate";
+import {
+  CustomerReceiptTemplate,
+  SupplierPaymentTemplate,
+  AccountingNoteTemplate,
+  ExpenseTemplate,
+} from "./FinancialVoucherTemplate";
+
+import { STORAGE_KEY } from "./templates.config";
 
 /* Same keys as the backend printKind */
 const DOCS = {
@@ -29,10 +55,31 @@ const DOCS = {
   purchaseReturn: { list: PURCHASE_RETURN_TEMPLATES, Doc: PurchaseReturnTemplate },
   salesReturn: { list: SALES_RETURN_TEMPLATES, Doc: SalesReturnTemplate },
   goodsReceipt: { list: GOODS_RECEIPT_TEMPLATES, Doc: GoodsReceiptTemplate },
+  salesOrder: { list: SALES_ORDER_TEMPLATES, Doc: SalesOrderTemplate },
+  salesQuotation: { list: SALES_QUOTATION_TEMPLATES, Doc: SalesQuotationTemplate },
+  purchaseOrder: { list: PURCHASE_ORDER_TEMPLATES, Doc: PurchaseOrderTemplate },
+  customerReceipt: { list: CUSTOMER_RECEIPT_TEMPLATES, Doc: CustomerReceiptTemplate },
+  supplierPayment: { list: SUPPLIER_PAYMENT_TEMPLATES, Doc: SupplierPaymentTemplate },
+  accountingNote: { list: ACCOUNTING_NOTE_TEMPLATES, Doc: AccountingNoteTemplate },
+  expense: { list: EXPENSE_TEMPLATES, Doc: ExpenseTemplate },
+  purchaseRequisition: { list: PURCHASE_REQUISITION_TEMPLATES, Doc: PurchaseRequisitionTemplate },
+  purchaseRfq: { list: PURCHASE_RFQ_TEMPLATES, Doc: PurchaseRfqTemplate },
+  supplierQuotation: { list: SUPPLIER_QUOTATION_TEMPLATES, Doc: SupplierQuotationTemplate },
+};
+
+const getLocalSelectedTemplate = (printKind) => {
+  try {
+    const paramTpl = new URLSearchParams(window.location.search).get("templateId");
+    if (paramTpl) return paramTpl;
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+    return saved?.[printKind] || undefined;
+  } catch {
+    return undefined;
+  }
 };
 
 /* e.g. http://localhost:5001 or https://truebillapi.trustiqtech.com */
-const RAW_ORIGIN = import.meta.env.VITE_BACKEND_ORIGIN || import.meta.env.VITE_API_BASE_URL || "";
+const RAW_ORIGIN = import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_BACKEND_ORIGIN || "";
 const ORIGIN = RAW_ORIGIN.replace(/\/api\/?$/, "").replace(/\/$/, "");
 
 const fail = (message) => {
@@ -105,7 +152,8 @@ export default function PublicDocumentPrint() {
         if (document.fonts?.ready) await document.fonts.ready;
 
         const { list } = DOCS[data.printKind];
-        const cfg = list.find((t) => t.id === data.templateId) || list[0];
+        const effectiveTemplateId = data.templateId || getLocalSelectedTemplate(data.printKind);
+        const cfg = list.find((t) => t.id === effectiveTemplateId) || list[0];
         const paper = PAPERS[cfg.paper || DEFAULTS.paper];
         const thermal = cfg.layout === "thermal";
 
@@ -272,7 +320,11 @@ export default function PublicDocumentPrint() {
       <div className="public-doc-body">
         <div ref={ref} style={{ margin: 0, background: "#fff" }}>
           <Guard>
-            <Doc invoice={data.document} templateId={data.templateId} company={data.company} />
+            <Doc
+              invoice={data.document}
+              templateId={data.templateId || getLocalSelectedTemplate(data.printKind)}
+              company={data.company}
+            />
           </Guard>
         </div>
       </div>

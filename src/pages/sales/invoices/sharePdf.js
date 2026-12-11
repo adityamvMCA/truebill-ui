@@ -6,29 +6,162 @@ import { Share } from "@capacitor/share";
 
 import salesInvoiceApi from "../../../services/modules/salesInvoiceApi";
 import purchaseBillApi from "../../../services/modules/purchaseBills";
+import { getTenantCompany } from "../../../invoice-templates/tenantCompany";
+import {
+  COMPANY,
+  INVOICE_TEMPLATES,
+  EWAY_TEMPLATES,
+  DELIVERY_TEMPLATES,
+  PURCHASE_BILL_TEMPLATES,
+  PURCHASE_RETURN_TEMPLATES,
+  SALES_RETURN_TEMPLATES,
+  GOODS_RECEIPT_TEMPLATES,
+  SALES_ORDER_TEMPLATES,
+  SALES_QUOTATION_TEMPLATES,
+  PURCHASE_ORDER_TEMPLATES,
+  CUSTOMER_RECEIPT_TEMPLATES,
+  SUPPLIER_PAYMENT_TEMPLATES,
+  ACCOUNTING_NOTE_TEMPLATES,
+  EXPENSE_TEMPLATES,
+  PURCHASE_REQUISITION_TEMPLATES,
+  PURCHASE_RFQ_TEMPLATES,
+  SUPPLIER_QUOTATION_TEMPLATES,
+  DEFAULT_SELECTED,
+  STORAGE_KEY,
+} from "../../../invoice-templates/templates.config";
+
+const TEMPLATE_CATALOG_BY_KIND = {
+  invoice: INVOICE_TEMPLATES,
+  eway: EWAY_TEMPLATES,
+  delivery: DELIVERY_TEMPLATES,
+  purchaseBill: PURCHASE_BILL_TEMPLATES,
+  purchaseReturn: PURCHASE_RETURN_TEMPLATES,
+  salesReturn: SALES_RETURN_TEMPLATES,
+  goodsReceipt: GOODS_RECEIPT_TEMPLATES,
+  salesOrder: SALES_ORDER_TEMPLATES,
+  salesQuotation: SALES_QUOTATION_TEMPLATES,
+  purchaseOrder: PURCHASE_ORDER_TEMPLATES,
+  customerReceipt: CUSTOMER_RECEIPT_TEMPLATES,
+  supplierPayment: SUPPLIER_PAYMENT_TEMPLATES,
+  accountingNote: ACCOUNTING_NOTE_TEMPLATES,
+  expense: EXPENSE_TEMPLATES,
+  purchaseRequisition: PURCHASE_REQUISITION_TEMPLATES,
+  purchaseRfq: PURCHASE_RFQ_TEMPLATES,
+  supplierQuotation: SUPPLIER_QUOTATION_TEMPLATES,
+};
 
 /* ------------------------------------------------------------------ */
-/* Config: adjust to your data                                          */
+/* Config & field extractors                                          */
 /* ------------------------------------------------------------------ */
 
-const COMPANY_NAME = "TrustIQ";
+const resolveCompanyProfile = () => {
+  const tenantCo = getTenantCompany();
+  return {
+    ...COMPANY,
+    ...tenantCo,
+    bank: {
+      ...COMPANY.bank,
+      ...(tenantCo.bank || {}),
+    },
+  };
+};
 
-/* Line item field names differ between projects. Add yours here. */
-const getItems = (inv) =>
-  inv.items || inv.lineItems || inv.products || inv.lines || [];
+const hexToRgb = (hex) => {
+  const raw = String(hex || "").replace("#", "");
+  if (!/^[0-9a-fA-F]{6}$/.test(raw)) return [29, 78, 216];
+  return [
+    parseInt(raw.slice(0, 2), 16),
+    parseInt(raw.slice(2, 4), 16),
+    parseInt(raw.slice(4, 6), 16),
+  ];
+};
+
+const DOC_TITLE_BY_TYPE = {
+  invoice: "TAX INVOICE",
+  eway: "E-WAY BILL",
+  delivery: "DELIVERY NOTE",
+  purchaseBill: "PURCHASE BILL",
+  purchaseReturn: "DEBIT NOTE / PURCHASE RETURN",
+  salesReturn: "CREDIT NOTE / SALES RETURN",
+  goodsReceipt: "GOODS RECEIPT NOTE",
+  salesOrder: "SALES ORDER",
+  salesQuotation: "SALES QUOTATION",
+  purchaseOrder: "PURCHASE ORDER",
+  customerReceipt: "PAYMENT RECEIPT",
+  supplierPayment: "PAYMENT VOUCHER",
+  accountingNote: "CREDIT / DEBIT NOTE",
+  expense: "EXPENSE VOUCHER",
+  purchaseRequisition: "PURCHASE REQUISITION",
+  purchaseRfq: "REQUEST FOR QUOTATION",
+  supplierQuotation: "SUPPLIER QUOTATION",
+};
+
+const getSelectedAccent = (printKind = "invoice") => {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+    const list = TEMPLATE_CATALOG_BY_KIND[printKind] || INVOICE_TEMPLATES;
+    const id = saved?.[printKind] || DEFAULT_SELECTED?.[printKind] || DEFAULT_SELECTED.invoice;
+    const tpl = list.find((t) => t.id === id) || list[0] || INVOICE_TEMPLATES[0];
+    return hexToRgb(tpl?.accent);
+  } catch {
+    return [29, 78, 216];
+  }
+};
+
+/* Line item field names differ between documents. Support all ERP shapes. */
+const getItems = (inv) => {
+  if (Array.isArray(inv.items) && inv.items.length) return inv.items;
+  if (Array.isArray(inv.allocations) && inv.allocations.length) return inv.allocations;
+  if (Array.isArray(inv.lines) && inv.lines.length) return inv.lines;
+  return inv.lineItems || inv.products || [];
+};
 
 const itemName = (it) =>
-  it.productName || it.name || it.description || it.itemName || "";
-const itemQty = (it) => Number(it.quantity ?? it.qty ?? 0);
-const itemRate = (it) =>
-  Number(it.ratePaise ?? it.unitPricePaise ?? it.pricePaise ?? 0);
-const itemAmount = (it) =>
-  Number(
-    it.amountPaise ??
-      it.totalPaise ??
-      it.lineTotalPaise ??
-      itemQty(it) * itemRate(it),
-  );
+  it.productName ||
+  it.name ||
+  it.description ||
+  it.ledgerName ||
+  (it.invoiceNumber ? `Against Invoice ${it.invoiceNumber}` : "") ||
+  (it.billNumber ? `Against Bill ${it.billNumber}` : "") ||
+  it.itemName ||
+  "";
+const itemQty = (it) => Number(it.quantity ?? it.qty ?? it.receivedQty ?? 1);
+const itemRate = (it) => {
+  const paise =
+    it.unitRatePaise ??
+    it.ratePaise ??
+    it.unitPricePaise ??
+    it.pricePaise ??
+    it.sellingPricePaise ??
+    it.estimatedUnitRatePaise ??
+    it.taxablePaise ??
+    it.amountPaise;
+  if (paise !== undefined && paise !== null && paise !== "") {
+    return Number(paise);
+  }
+  const rupees = it.unitRate ?? it.rate ?? it.unitPrice ?? it.price;
+  if (rupees !== undefined && rupees !== null && rupees !== "") {
+    return Math.round(Number(rupees) * 100);
+  }
+  return 0;
+};
+const itemAmount = (it) => {
+  const paise =
+    it.taxableAmountPaise ??
+    it.taxablePaise ??
+    it.lineTotalPaise ??
+    it.totalAmountPaise ??
+    it.totalPaise ??
+    it.amountPaise;
+  if (paise !== undefined && paise !== null && paise !== "") {
+    return Number(paise);
+  }
+  const rupees = it.taxableAmount ?? it.amount ?? it.totalAmount ?? it.total;
+  if (rupees !== undefined && rupees !== null && rupees !== "") {
+    return Math.round(Number(rupees) * 100);
+  }
+  return Math.round(itemQty(it) * itemRate(it));
+};
 
 /* ------------------------------------------------------------------ */
 /* Helpers (jsPDF's built-in fonts cannot draw the rupee sign)          */
@@ -93,7 +226,7 @@ const loadPurchaseBill = async (billNumber) => {
 /* Build the PDF                                                        */
 /* ------------------------------------------------------------------ */
 
-export const buildInvoicePdf = (inv) => {
+export const buildInvoicePdf = (inv, explicitDocType = "") => {
   const doc = new jsPDF({ unit: "pt", format: "a4" });
   const pageWidth = doc.internal.pageSize.getWidth();
   const margin = 40;
@@ -102,80 +235,136 @@ export const buildInvoicePdf = (inv) => {
   const isPurchase = Boolean(inv.billNumber) || Boolean(inv.supplierInvoiceNumber);
   const isDebitNote = Boolean(inv.debitNoteNumber) || (Boolean(inv.returnNumber) && Boolean(inv.supplierName || inv.supplier));
   const isCreditNote = Boolean(inv.creditNoteNumber) || (Boolean(inv.returnNumber) && Boolean(inv.customerName || inv.customer));
-  const isGRN = Boolean(inv.grnNumber) || Boolean(inv.receiptNumber);
+  const isGRN = Boolean(inv.grnNumber) || (Boolean(inv.receiptNumber) && !inv.customerId && !inv.allocations);
+  const isCustReceipt = explicitDocType === "customerReceipt" || (Boolean(inv.receiptNumber) && Boolean(inv.customerId || inv.allocations));
 
-  const docTitle = isPurchase
-    ? "PURCHASE BILL"
-    : isDebitNote
-      ? "DEBIT NOTE"
-      : isCreditNote
-        ? "CREDIT NOTE"
-        : isGRN
-          ? "GOODS RECEIPT NOTE"
-          : "TAX INVOICE";
+  const docTitle =
+    inv.noteType === "CREDIT_NOTE"
+      ? "CREDIT NOTE"
+      : inv.noteType === "DEBIT_NOTE"
+        ? "DEBIT NOTE"
+        : DOC_TITLE_BY_TYPE[explicitDocType] ||
+          (isPurchase
+            ? "PURCHASE BILL"
+            : isDebitNote
+              ? "DEBIT NOTE"
+              : isCreditNote
+                ? "CREDIT NOTE"
+                : isCustReceipt
+                  ? "PAYMENT RECEIPT"
+                  : isGRN
+                    ? "GOODS RECEIPT NOTE"
+                    : "TAX INVOICE");
 
   const docNo =
     inv.invoiceNumber ||
     inv.billNumber ||
+    inv.deliveryNoteNumber ||
+    inv.orderNumber ||
+    inv.quotationNumber ||
     inv.debitNoteNumber ||
     inv.creditNoteNumber ||
     inv.returnNumber ||
     inv.grnNumber ||
     inv.receiptNumber ||
+    inv.paymentNumber ||
+    inv.noteNumber ||
+    inv.expenseNumber ||
+    inv.rfqNumber ||
+    inv.requisitionNumber ||
     "N/A";
 
   const docDate =
     inv.invoiceDate ||
     inv.billDate ||
+    inv.deliveryDate ||
+    inv.orderDate ||
+    inv.quotationDate ||
     inv.returnDate ||
     inv.creditNoteDate ||
     inv.debitNoteDate ||
     inv.receiptDate ||
-    inv.date;
+    inv.paymentDate ||
+    inv.noteDate ||
+    inv.expenseDate ||
+    inv.rfqDate ||
+    inv.requisitionDate ||
+    inv.date ||
+    inv.createdAt;
+
+  const co = resolveCompanyProfile();
+  const accentRgb = getSelectedAccent(explicitDocType || "invoice");
+  const companyDisplay = co.name || "Your Company";
 
   /* Header */
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(20);
-  doc.text(COMPANY_NAME, margin, 52);
+  doc.setFontSize(18);
+  doc.setTextColor(...accentRgb);
+  doc.text(companyDisplay, margin, 48);
 
-  doc.setFontSize(16);
-  doc.text(docTitle, right, 52, { align: "right" });
+  doc.setFontSize(15);
+  doc.setTextColor(15, 23, 42);
+  doc.text(docTitle, right, 48, { align: "right" });
 
-  doc.setDrawColor(203, 213, 225);
-  doc.line(margin, 66, right, 66);
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(8.5);
+  doc.setTextColor(71, 85, 105);
+  const coSub = [
+    co.address ? String(co.address).replace(/\n/g, ", ") : "",
+    [co.phone ? `Ph: ${co.phone}` : "", co.email || ""].filter(Boolean).join(" | "),
+    co.gstin ? `GSTIN: ${co.gstin}` : "",
+  ].filter(Boolean);
+  if (coSub.length) {
+    doc.text(doc.splitTextToSize(coSub.join("\n"), 300), margin, 62);
+  }
+
+  const headerLineY = 66 + coSub.length * 10;
+  doc.setDrawColor(...accentRgb);
+  doc.setLineWidth(1);
+  doc.line(margin, headerLineY, right, headerLineY);
 
   /* Document meta */
-  doc.setFontSize(10);
+  const metaStartY = headerLineY + 16;
+  doc.setFontSize(9.5);
+  doc.setTextColor(15, 23, 42);
   doc.setFont("helvetica", "normal");
-  doc.text(`Doc No: ${docNo}`, right, 86, { align: "right" });
-  doc.text(`Date: ${dt(docDate)}`, right, 100, { align: "right" });
+  doc.text(`Doc No: ${docNo}`, right, metaStartY, { align: "right" });
+  doc.text(`Date: ${dt(docDate)}`, right, metaStartY + 14, { align: "right" });
   if (inv.dueDate) {
-    doc.text(`Due Date: ${dt(inv.dueDate)}`, right, 114, { align: "right" });
+    doc.text(`Due Date: ${dt(inv.dueDate)}`, right, metaStartY + 28, { align: "right" });
   }
   if (inv.paymentTerms) {
-    doc.text(`Terms: ${inv.paymentTerms}`, right, 128, { align: "right" });
+    doc.text(`Terms: ${inv.paymentTerms}`, right, metaStartY + 42, { align: "right" });
   }
 
   /* Party details */
-  const partyLabel = isPurchase || isGRN || isDebitNote ? "Supplier" : "Bill To";
+  const partyLabel =
+    isPurchase || isGRN || isDebitNote || explicitDocType === "purchaseOrder" || explicitDocType === "supplierPayment" || explicitDocType === "supplierQuotation"
+      ? "Supplier"
+      : explicitDocType === "expense"
+        ? "Payee / Supplier"
+        : "Bill To";
   doc.setFont("helvetica", "bold");
-  doc.text(partyLabel, margin, 86);
+  doc.text(partyLabel, margin, metaStartY);
   doc.setFont("helvetica", "normal");
 
   const partyName =
     inv.customerName ||
     inv.supplierName ||
     inv.partyName ||
+    inv.payeeName ||
     inv.ledgerName ||
+    inv.department ||
     inv.supplier?.supplierName ||
     inv.customer?.customerName ||
     "";
   const partyCode = inv.customerCode || inv.supplierCode || inv.supplier?.supplierCode || "";
-  const partyGst = inv.customerGstNo || inv.supplierGstNo || inv.gstNo || inv.gstin || inv.supplier?.gstNo || "";
+  const partyGst = inv.customerGstNo || inv.supplierGstNo || inv.partyGstin || inv.gstNo || inv.gstin || inv.supplier?.gstNo || "";
   const partyAddress =
     inv.billingAddress ||
     inv.shippingAddress ||
     inv.supplierAddress ||
+    inv.deliveryAddress ||
     inv.supplier?.billingAddress ||
     "";
 
@@ -186,53 +375,57 @@ export const buildInvoicePdf = (inv) => {
     ...(partyAddress ? doc.splitTextToSize(String(partyAddress), 240) : []),
   ].filter(Boolean);
 
-  doc.text(billTo, margin, 100);
+  doc.text(billTo, margin, metaStartY + 14);
 
   /* Items */
   const items = getItems(inv);
 
   autoTable(doc, {
-    startY: 150 + Math.max(0, billTo.length - 4) * 12,
+    startY: metaStartY + 62 + Math.max(0, billTo.length - 4) * 12,
     margin: { left: margin, right: margin },
-    head: [["#", "Item", "Qty", "Rate", "Amount"]],
+    head: [["#", "Item", "HSN/SAC", "Qty", "Rate", "Tax %", "Amount"]],
     body: items.length
       ? items.map((it, i) => [
           i + 1,
           itemName(it),
-          itemQty(it),
+          it.hsnSacCode || it.hsnCode || it.hsn || "-",
+          `${itemQty(it)} ${it.unit || ""}`.trim(),
           rs(itemRate(it)),
+          `${Number(it.gstRate ?? it.gstPercent ?? it.taxPercent ?? 0)}%`,
           rs(itemAmount(it)),
         ])
-      : [["", "Invoice amount", "", "", rs(inv.taxableAmountPaise)]],
-    styles: { fontSize: 9, cellPadding: 6 },
-    headStyles: { fillColor: [79, 70, 229] },
+      : [["", "Invoice amount", "-", "1", rs(inv.taxableAmountPaise), "-", rs(inv.taxableAmountPaise)]],
+    styles: { fontSize: 8.5, cellPadding: 5 },
+    headStyles: { fillColor: accentRgb },
     columnStyles: {
-      0: { cellWidth: 28 },
-      2: { halign: "right", cellWidth: 50 },
-      3: { halign: "right", cellWidth: 90 },
-      4: { halign: "right", cellWidth: 100 },
+      0: { cellWidth: 24 },
+      2: { cellWidth: 58 },
+      3: { halign: "right", cellWidth: 48 },
+      4: { halign: "right", cellWidth: 78 },
+      5: { halign: "right", cellWidth: 42 },
+      6: { halign: "right", cellWidth: 85 },
     },
   });
 
   /* Totals */
-  const totals = [["Taxable Amount", rs(inv.taxableAmountPaise)]];
+  const taxableSum = inv.taxableAmountPaise ?? inv.totalTaxablePaise ?? inv.taxableTotalPaise ?? 0;
+  const cgstSum = inv.cgstAmountPaise ?? inv.totalCgstPaise ?? 0;
+  const sgstSum = inv.sgstAmountPaise ?? inv.totalSgstPaise ?? 0;
+  const igstSum = inv.igstAmountPaise ?? inv.totalIgstPaise ?? 0;
+  const grandTotal = inv.totalAmountPaise ?? inv.amountPaise ?? taxableSum;
 
-  if (Number(inv.discountAmountPaise) > 0) {
-    totals.unshift(["Discount", `- ${rs(inv.discountAmountPaise)}`]);
+  const totals = [];
+  if (Number(inv.discountAmountPaise) > 0) totals.push(["Discount", `- ${rs(inv.discountAmountPaise)}`]);
+  if (Number(taxableSum) > 0) totals.push(["Taxable Amount", rs(taxableSum)]);
+  if (Number(cgstSum) > 0) totals.push(["CGST", rs(cgstSum)]);
+  if (Number(sgstSum) > 0) totals.push(["SGST", rs(sgstSum)]);
+  if (Number(igstSum) > 0) totals.push(["IGST", rs(igstSum)]);
+  if (Number(inv.taxTotalPaise) > 0 && !cgstSum && !sgstSum && !igstSum) {
+    totals.push(["GST", rs(inv.taxTotalPaise)]);
   }
-  if (Number(inv.cgstAmountPaise) > 0) {
-    totals.push(["CGST", rs(inv.cgstAmountPaise)]);
-  }
-  if (Number(inv.sgstAmountPaise) > 0) {
-    totals.push(["SGST", rs(inv.sgstAmountPaise)]);
-  }
-  if (Number(inv.igstAmountPaise) > 0) {
-    totals.push(["IGST", rs(inv.igstAmountPaise)]);
-  }
+  totals.push(["Total", rs(grandTotal)]);
 
-  totals.push(["Total", rs(inv.totalAmountPaise)]);
-
-  if (inv.status === "POSTED") {
+  if (["invoice", "purchaseBill", ""].includes(explicitDocType) && inv.status === "POSTED" && inv.paidAmountPaise !== undefined) {
     totals.push(["Paid", rs(inv.paidAmountPaise)]);
     totals.push(["Balance Due", rs(inv.outstandingAmountPaise)]);
   }
@@ -271,33 +464,36 @@ export const buildInvoicePdf = (inv) => {
   return doc.output("blob");
 };
 
-export const createInvoicePdf = async (docOrNumber) => {
+export const createInvoicePdf = async (docOrNumber, explicitDocType = "") => {
   if (docOrNumber && typeof docOrNumber === "object") {
     const isPB = Boolean(docOrNumber.billNumber);
-    const hasItems = Array.isArray(docOrNumber.items) && docOrNumber.items.length > 0;
-    if (hasItems) {
-      return buildInvoicePdf(docOrNumber);
+    const hasDetails =
+      (Array.isArray(docOrNumber.items) && docOrNumber.items.length > 0) ||
+      (Array.isArray(docOrNumber.allocations) && docOrNumber.allocations.length > 0) ||
+      (Array.isArray(docOrNumber.lines) && docOrNumber.lines.length > 0);
+    if (hasDetails) {
+      return buildInvoicePdf(docOrNumber, explicitDocType);
     }
     if (isPB && docOrNumber.billNumber) {
       try {
         const full = await loadPurchaseBill(docOrNumber.billNumber);
-        if (full) return buildInvoicePdf(full);
+        if (full) return buildInvoicePdf(full, "purchaseBill");
       } catch {}
     } else if (docOrNumber.invoiceNumber) {
       try {
         const full = await loadInvoice(docOrNumber.invoiceNumber);
-        if (full) return buildInvoicePdf(full);
+        if (full) return buildInvoicePdf(full, "invoice");
       } catch {}
     }
-    return buildInvoicePdf(docOrNumber);
+    return buildInvoicePdf(docOrNumber, explicitDocType);
   }
 
   try {
     const invoice = await loadInvoice(docOrNumber);
-    return buildInvoicePdf(invoice);
+    return buildInvoicePdf(invoice, "invoice");
   } catch (err) {
     const bill = await loadPurchaseBill(docOrNumber);
-    return buildInvoicePdf(bill);
+    return buildInvoicePdf(bill, "purchaseBill");
   }
 };
 

@@ -523,7 +523,10 @@ import {
   Banknote,
   UserCheck,
   Navigation,
+  Zap,
 } from "lucide-react";
+
+import { TruebillMarkSvg } from "./common/BrandLogo/TruebillLogo";
 
 const APP_CODE = "truebill";
 
@@ -692,26 +695,37 @@ const getMenuItems = (responseData) => {
             );
 
           let finalChildren = children;
-          if (
-            (String(item.label).toLowerCase() === "sales" || String(item.group || "").toLowerCase() === "sales") &&
-            !children.some((c) => c.path === "/sales/pos")
-          ) {
-            const posItem = {
-              _id: "pos-billing-menu-item",
-              label: "POS Billing",
-              path: "/sales/pos",
-              icon: ShoppingCart,
-              order: 0.5,
-            };
-            const invIdx = children.findIndex((c) => c.path === "/sales/invoices");
-            if (invIdx !== -1) {
-              finalChildren = [
-                ...children.slice(0, invIdx + 1),
-                posItem,
-                ...children.slice(invIdx + 1),
-              ];
-            } else {
-              finalChildren = [posItem, ...children];
+          if (String(item.label).toLowerCase() === "sales" || String(item.group || "").toLowerCase() === "sales") {
+            const extraItems = [];
+            if (!children.some((c) => c.path === "/sales/pos")) {
+              extraItems.push({
+                _id: "pos-billing-menu-item",
+                label: "POS Billing",
+                path: "/sales/pos",
+                icon: ShoppingCart,
+                order: 0.5,
+              });
+            }
+            if (!children.some((c) => c.path === "/sales/quick-bill")) {
+              extraItems.push({
+                _id: "quick-bill-menu-item",
+                label: "Quick Bill",
+                path: "/sales/quick-bill",
+                icon: Zap,
+                order: 0.6,
+              });
+            }
+            if (extraItems.length > 0) {
+              const invIdx = children.findIndex((c) => c.path === "/sales/invoices");
+              if (invIdx !== -1) {
+                finalChildren = [
+                  ...children.slice(0, invIdx + 1),
+                  ...extraItems,
+                  ...children.slice(invIdx + 1),
+                ];
+              } else {
+                finalChildren = [...extraItems, ...children];
+              }
             }
           }
 
@@ -970,10 +984,13 @@ function Sidebar({
       } ${mobileOpen ? "sidebar-mobile-open" : ""}`}
     >
       <div className="sidebar-logo">
-        <div className="logo-icon">T</div>
+        <TruebillMarkSvg size={36} className="logo-svg" />
 
         <div className="logo-text">
-          <span className="logo-main">TrustIQ</span>
+          <span className="logo-main">
+            <span className="brand-navy">True</span>
+            <span className="brand-cyan">bill</span>
+          </span>
           <span className="logo-erp">ERP</span>
         </div>
 

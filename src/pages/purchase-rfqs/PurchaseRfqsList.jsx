@@ -587,6 +587,8 @@ import ConfirmModal from "../../components/common/ConfirmModal/ConfirmModal";
 import { saveCsvFile } from "../../components/common/DataList/fileDownload";
 
 import api from "../../services/api";
+import { PrintInvoiceButton } from "../../invoice-templates/TemplateManager";
+import ShareInvoiceButton from "../../components/common/ShareInvoice/ShareInvoiceButton";
 
 import {
   RFQ_BASE,
@@ -1519,6 +1521,46 @@ function PurchaseRfqsList() {
         render: (value) => (
           <StatusField value={value || "CREATED"} />
         ),
+      },
+      {
+        key: "print",
+        label: "Print",
+        sortable: false,
+        render: (_, row) =>
+          row.status === "CANCELLED" ? (
+            <span className="dl-muted-value">—</span>
+          ) : (
+            <div
+              className="sip-cell"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <PrintInvoiceButton
+                invoiceNumber={row.rfqNumber}
+                invoice={row}
+                fetchInvoice={async (num) => {
+                  const res = await api.purchaseRfq.getByNumber(num);
+                  return getDocument(res) || res?.data?.data || res?.data || row;
+                }}
+                kind="purchaseRfq"
+              />
+            </div>
+          ),
+      },
+      {
+        key: "share",
+        label: "Share",
+        sortable: false,
+        render: (_, row) =>
+          row.status === "CANCELLED" ? (
+            <span className="dl-muted-value">—</span>
+          ) : (
+            <div
+              className="sip-cell"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <ShareInvoiceButton row={row} docType="purchaseRfq" />
+            </div>
+          ),
       },
       ...[
         ["createdBy", "Created By"],

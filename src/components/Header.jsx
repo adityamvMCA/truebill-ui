@@ -21,6 +21,7 @@ import businessApi from "../services/modules/businessApi";
 import AddBusinessModal from "./common/BusinessModals/AddBusinessModal";
 import { UpgradeAdModal } from "./common/UpgradeAdBanner/UpgradeAdBanner";
 import NotificationDropdown from "./NotificationDropdown/NotificationDropdown";
+import GlobalSearchBox from "./GlobalSearchBox";
 
 const themes = [
   { id: "blue", name: "Ocean Blue", color: "#2563eb" },
@@ -387,16 +388,8 @@ function Header({ onMenuClick }) {
           <Menu size={22} />
         </button>
 
-        {/* SEARCH */}
-
-        <div className="search-box">
-          <Search size={18} />
-
-          <input
-            type="text"
-            placeholder="Search anything... (Customer, Invoice, Product, etc.)"
-          />
-        </div>
+        {/* GLOBAL SEARCH */}
+        <GlobalSearchBox />
       </div>
 
       {/* =====================================

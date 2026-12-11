@@ -11,6 +11,7 @@ import api from "../services/api";
 import logisticsApi from "../services/modules/logisticsApi";
 import { registerFcmToken } from "../services/fcmService";
 import { getDefaultRoute } from "../config/routes";
+import { TruebillBadgeSvg, TruebillMarkSvg } from "../components/common/BrandLogo/TruebillLogo";
 
 function Login() {
   const navigate = useNavigate();
@@ -323,13 +324,7 @@ function Login() {
     <div className="login-page">
       <div className="login-card">
         <div className="login-logo">
-          <div className="login-logo-icon">T</div>
-
-          <div>
-            <span>TrustIQ</span>
-
-            <small>ERP</small>
-          </div>
+          <TruebillBadgeSvg size={92} className="login-logo-badge" />
         </div>
 
         <h1>Welcome back</h1>
@@ -654,10 +649,11 @@ function Login() {
             </button>
 
             <div className="biometric-modal-brand">
-              <div className="biometric-modal-logo">T</div>
+              <TruebillMarkSvg size={34} />
 
               <span>
-                TrustIQ <small>ERP</small>
+                <span className="brand-navy">True</span>
+                <span className="brand-cyan">bill</span> <small>ERP</small>
               </span>
             </div>
 

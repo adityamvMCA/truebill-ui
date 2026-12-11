@@ -1261,6 +1261,8 @@ import StatusField from "../../components/common/StatusField/StatusField";
 
 import EntitySearchPicker from "../../components/common/EntitySearchPicker/EntitySearchPicker";
 import useKeyboardOpen from "../../hooks/useKeyboardOpen";
+import { PrintDocument } from "../../invoice-templates/TemplateManager";
+import ShareInvoiceButton from "../../components/common/ShareInvoice/ShareInvoiceButton";
 
 import {
   PURCHASE_ORDER_BASE,
@@ -2466,6 +2468,13 @@ function PurchaseOrderPage({ mode = "create" }) {
           <div className="doc-header-actions">
             {order && (
               <StatusField value={order.status} />
+            )}
+
+            {isView && order && order.status !== "CANCELLED" && (
+              <>
+                <PrintDocument invoice={order} kind="purchaseOrder" label="Print PO" />
+                <ShareInvoiceButton row={order} docType="purchaseOrder" />
+              </>
             )}
 
             {isView && order?.status === "CREATED" && (

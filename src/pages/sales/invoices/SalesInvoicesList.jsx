@@ -2067,6 +2067,7 @@ import {
   Printer,
   Send,
   ShoppingCart,
+  Zap,
 } from "lucide-react";
 
 import toast from "react-hot-toast";
@@ -4033,6 +4034,20 @@ function SalesInvoicesListContent() {
         onExport={handleExport}
         addButton={
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <button
+              type="button"
+              className="so-primary-button"
+              style={{
+                background: "#d97706",
+                borderColor: "#b45309",
+              }}
+              disabled={actionsDisabled}
+              onClick={() => navigate(routes.sales?.quickBill || "/sales/quick-bill")}
+              title="Create Quick Bill for Outside / Walk-in Customer"
+            >
+              <Zap size={16} />
+              <span>Quick Bill</span>
+            </button>
             <button
               type="button"
               className="so-primary-button"

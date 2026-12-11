@@ -10,6 +10,16 @@ import {
   PURCHASE_RETURN_TEMPLATES,
   SALES_RETURN_TEMPLATES,
   GOODS_RECEIPT_TEMPLATES,
+  SALES_ORDER_TEMPLATES,
+  SALES_QUOTATION_TEMPLATES,
+  PURCHASE_ORDER_TEMPLATES,
+  CUSTOMER_RECEIPT_TEMPLATES,
+  SUPPLIER_PAYMENT_TEMPLATES,
+  ACCOUNTING_NOTE_TEMPLATES,
+  EXPENSE_TEMPLATES,
+  PURCHASE_REQUISITION_TEMPLATES,
+  PURCHASE_RFQ_TEMPLATES,
+  SUPPLIER_QUOTATION_TEMPLATES,
   DEFAULT_SELECTED,
   STORAGE_KEY,
   PAPERS,
@@ -23,11 +33,35 @@ import PurchaseReturnTemplate from "./PurchaseReturnTemplate";
 import SalesReturnTemplate from "./SalesReturnTemplate";
 import GoodsReceiptTemplate from "./GoodsReceiptTemplate";
 import {
+  SalesOrderTemplate,
+  SalesQuotationTemplate,
+  PurchaseOrderTemplate,
+  PurchaseRequisitionTemplate,
+  PurchaseRfqTemplate,
+  SupplierQuotationTemplate,
+} from "./CommercialOrderTemplate";
+import {
+  CustomerReceiptTemplate,
+  SupplierPaymentTemplate,
+  AccountingNoteTemplate,
+  ExpenseTemplate,
+} from "./FinancialVoucherTemplate";
+import {
   SAMPLE_INVOICE,
   SAMPLE_PURCHASE_BILL,
   SAMPLE_PURCHASE_RETURN,
   SAMPLE_SALES_RETURN,
   SAMPLE_GOODS_RECEIPT,
+  SAMPLE_SALES_ORDER,
+  SAMPLE_SALES_QUOTATION,
+  SAMPLE_PURCHASE_ORDER,
+  SAMPLE_CUSTOMER_RECEIPT,
+  SAMPLE_SUPPLIER_PAYMENT,
+  SAMPLE_ACCOUNTING_NOTE,
+  SAMPLE_EXPENSE,
+  SAMPLE_PURCHASE_REQUISITION,
+  SAMPLE_PURCHASE_RFQ,
+  SAMPLE_SUPPLIER_QUOTATION,
 } from "./sampleData";
 import toast from "react-hot-toast";
 import documentApi from "../services/modules/documentApi";
@@ -39,17 +73,47 @@ const KINDS = {
     Doc: InvoiceTemplate,
     sample: SAMPLE_INVOICE,
   },
-  eway: {
-    label: "E-way bill",
-    list: EWAY_TEMPLATES,
-    Doc: EwayBillTemplate,
-    sample: SAMPLE_INVOICE,
+  salesOrder: {
+    label: "Sales order",
+    list: SALES_ORDER_TEMPLATES,
+    Doc: SalesOrderTemplate,
+    sample: SAMPLE_SALES_ORDER,
+  },
+  salesQuotation: {
+    label: "Sales quotation",
+    list: SALES_QUOTATION_TEMPLATES,
+    Doc: SalesQuotationTemplate,
+    sample: SAMPLE_SALES_QUOTATION,
   },
   delivery: {
     label: "Delivery note",
     list: DELIVERY_TEMPLATES,
     Doc: DeliveryNoteTemplate,
     sample: SAMPLE_INVOICE,
+  },
+  eway: {
+    label: "E-way bill",
+    list: EWAY_TEMPLATES,
+    Doc: EwayBillTemplate,
+    sample: SAMPLE_INVOICE,
+  },
+  salesReturn: {
+    label: "Sales return",
+    list: SALES_RETURN_TEMPLATES,
+    Doc: SalesReturnTemplate,
+    sample: SAMPLE_SALES_RETURN,
+  },
+  customerReceipt: {
+    label: "Customer receipt",
+    list: CUSTOMER_RECEIPT_TEMPLATES,
+    Doc: CustomerReceiptTemplate,
+    sample: SAMPLE_CUSTOMER_RECEIPT,
+  },
+  purchaseOrder: {
+    label: "Purchase order",
+    list: PURCHASE_ORDER_TEMPLATES,
+    Doc: PurchaseOrderTemplate,
+    sample: SAMPLE_PURCHASE_ORDER,
   },
   purchaseBill: {
     label: "Purchase bill",
@@ -63,17 +127,47 @@ const KINDS = {
     Doc: PurchaseReturnTemplate,
     sample: SAMPLE_PURCHASE_RETURN,
   },
-  salesReturn: {
-    label: "Sales return",
-    list: SALES_RETURN_TEMPLATES,
-    Doc: SalesReturnTemplate,
-    sample: SAMPLE_SALES_RETURN,
-  },
   goodsReceipt: {
     label: "Goods receipt",
     list: GOODS_RECEIPT_TEMPLATES,
     Doc: GoodsReceiptTemplate,
     sample: SAMPLE_GOODS_RECEIPT,
+  },
+  supplierPayment: {
+    label: "Supplier payment",
+    list: SUPPLIER_PAYMENT_TEMPLATES,
+    Doc: SupplierPaymentTemplate,
+    sample: SAMPLE_SUPPLIER_PAYMENT,
+  },
+  accountingNote: {
+    label: "Credit / Debit note",
+    list: ACCOUNTING_NOTE_TEMPLATES,
+    Doc: AccountingNoteTemplate,
+    sample: SAMPLE_ACCOUNTING_NOTE,
+  },
+  expense: {
+    label: "Expense voucher",
+    list: EXPENSE_TEMPLATES,
+    Doc: ExpenseTemplate,
+    sample: SAMPLE_EXPENSE,
+  },
+  purchaseRequisition: {
+    label: "Requisition",
+    list: PURCHASE_REQUISITION_TEMPLATES,
+    Doc: PurchaseRequisitionTemplate,
+    sample: SAMPLE_PURCHASE_REQUISITION,
+  },
+  purchaseRfq: {
+    label: "Purchase RFQ",
+    list: PURCHASE_RFQ_TEMPLATES,
+    Doc: PurchaseRfqTemplate,
+    sample: SAMPLE_PURCHASE_RFQ,
+  },
+  supplierQuotation: {
+    label: "Supplier quotation",
+    list: SUPPLIER_QUOTATION_TEMPLATES,
+    Doc: SupplierQuotationTemplate,
+    sample: SAMPLE_SUPPLIER_QUOTATION,
   },
 };
 
@@ -214,11 +308,19 @@ function Scaled({ w, h, scale, children }) {
 const getDocNumber = (doc) =>
   doc?.invoiceNumber ||
   doc?.billNumber ||
+  doc?.deliveryNoteNumber ||
+  doc?.orderNumber ||
+  doc?.quotationNumber ||
   doc?.returnNumber ||
   doc?.creditNoteNumber ||
   doc?.debitNoteNumber ||
   doc?.grnNumber ||
   doc?.receiptNumber ||
+  doc?.paymentNumber ||
+  doc?.noteNumber ||
+  doc?.expenseNumber ||
+  doc?.requisitionNumber ||
+  doc?.rfqNumber ||
   "Doc";
 
 export function PrintDocument({

@@ -18,6 +18,9 @@ import toast from "react-hot-toast";
 
 import { createInvoicePdf, shareInvoiceFile } from "./sharePdf";
 import customerApi from "../../../services/modules/customer.api";
+import supplierApi from "../../../services/modules/supplierApi";
+import { getTenantCompany } from "../../../invoice-templates/tenantCompany";
+import { STORAGE_KEY } from "../../../invoice-templates/templates.config";
 
 import {
   useMessagingStore,
@@ -139,6 +142,144 @@ export const openPdfInBrowser = (blob, fileName = "invoice.pdf") => {
   }
 };
 
+const getRowDocNumber = (row = {}) =>
+  row.invoiceNumber ||
+  row.billNumber ||
+  row.deliveryNoteNumber ||
+  row.orderNumber ||
+  row.quotationNumber ||
+  row.returnNumber ||
+  row.creditNoteNumber ||
+  row.debitNoteNumber ||
+  row.grnNumber ||
+  row.receiptNumber ||
+  row.paymentNumber ||
+  row.noteNumber ||
+  row.expenseNumber ||
+  row.rfqNumber ||
+  row.requisitionNumber ||
+  "";
+
+const resolveShareDocRef = (row = {}, explicitDocType = "") => {
+  const ref = getRowDocNumber(row) || row._id || "";
+  if (explicitDocType) {
+    return { docType: explicitDocType, ref: ref || null, printKind: explicitDocType };
+  }
+  if (row?.deliveryNoteNumber) {
+    return { docType: "delivery", ref: row.deliveryNoteNumber, printKind: "delivery" };
+  }
+  if (row?.expenseNumber) {
+    return { docType: "expense", ref: row.expenseNumber, printKind: "expense" };
+  }
+  if (row?.noteNumber) {
+    return { docType: "accountingNote", ref: row.noteNumber, printKind: "accountingNote" };
+  }
+  if (row?.paymentNumber) {
+    return { docType: "supplierPayment", ref: row.paymentNumber, printKind: "supplierPayment" };
+  }
+  if (row?.requisitionNumber) {
+    return { docType: "purchaseRequisition", ref: row.requisitionNumber, printKind: "purchaseRequisition" };
+  }
+  if (row?.rfqNumber) {
+    return { docType: "purchaseRfq", ref: row.rfqNumber, printKind: "purchaseRfq" };
+  }
+  if (row?.returnNumber) {
+    const isPurchase = Boolean(row.purchaseBillId || row.supplierId || row.supplierName || row.supplier);
+    const kind = isPurchase ? "purchaseReturn" : "salesReturn";
+    return { docType: kind, ref: row.returnNumber, printKind: kind };
+  }
+  if (row?.creditNoteNumber) {
+    return { docType: "salesReturn", ref: row.creditNoteNumber, printKind: "salesReturn" };
+  }
+  if (row?.debitNoteNumber) {
+    return { docType: "purchaseReturn", ref: row.debitNoteNumber, printKind: "purchaseReturn" };
+  }
+  if (row?.quotationNumber) {
+    const isSup = Boolean(row.supplierId || row.supplierName || row.sourceRfqId);
+    const kind = isSup ? "supplierQuotation" : "salesQuotation";
+    return { docType: kind, ref: row.quotationNumber, printKind: kind };
+  }
+  if (row?.orderNumber) {
+    const isPo = Boolean(
+      row.supplierId ||
+      row.supplierName ||
+      row.creationMode === "QUOTATION" ||
+      String(row.orderNumber).toUpperCase().startsWith("PO"),
+    );
+    const kind = isPo ? "purchaseOrder" : "salesOrder";
+    return { docType: kind, ref: row.orderNumber, printKind: kind };
+  }
+  if (row?.grnNumber) {
+    return { docType: "goodsReceipt", ref: row.grnNumber, printKind: "goodsReceipt" };
+  }
+  if (row?.receiptNumber) {
+    const isCustReceipt = Boolean(
+      row.customerId || row.receiptLedgerId || row.receiptMethod || row.allocations,
+    );
+    const kind = isCustReceipt ? "customerReceipt" : "goodsReceipt";
+    return { docType: kind, ref: row.receiptNumber, printKind: kind };
+  }
+  if (row?.billNumber) {
+    return { docType: "purchaseBill", ref: row.billNumber, printKind: "purchaseBill" };
+  }
+  if (row?.invoiceNumber) {
+    return { docType: "invoice", ref: row.invoiceNumber, printKind: "invoice" };
+  }
+  return { docType: null, ref: null, printKind: "invoice" };
+};
+
+const openUrlInTab = (url) => {
+  const win = window.open(url, "_blank", "noopener,noreferrer");
+  if (!win) {
+    const a = document.createElement("a");
+    a.href = url;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }
+};
+
+const openDocumentInBrowser = async (row, explicitDocType = "") => {
+  const { docType, ref, printKind } = resolveShareDocRef(row, explicitDocType);
+  if (!isNativeApp() && docType && ref) {
+    try {
+      const res = await shareApi.getDocumentLink(docType, ref);
+      const token = res?.data?.token;
+      if (token) {
+        const origin = window.location?.origin?.startsWith("http")
+          ? window.location.origin
+          : "";
+        let targetUrl = origin
+          ? `${origin}/print/${encodeURIComponent(docType)}/${encodeURIComponent(token)}`
+          : res.data.url;
+        try {
+          const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+          const localTpl = saved?.[printKind];
+          if (localTpl && targetUrl) {
+            const sep = targetUrl.includes("?") ? "&" : "?";
+            targetUrl = `${targetUrl}${sep}templateId=${encodeURIComponent(localTpl)}`;
+          }
+        } catch {
+          /* ignore */
+        }
+        if (targetUrl) {
+          openUrlInTab(targetUrl);
+          return "template";
+        }
+      }
+    } catch {
+      /* fallback to client PDF below */
+    }
+  }
+
+  const blob = await createInvoicePdf(row, docType);
+  const fileNo = getRowDocNumber(row) || "document";
+  openPdfInBrowser(blob, `${fileNo}.pdf`);
+  return "pdf";
+};
+
 const downloadBlob = (blob, fileName) => {
   const url = URL.createObjectURL(blob);
 
@@ -228,19 +369,27 @@ const contactCache = new Map();
 
 const useCustomerContact = (row) => {
   const customerCode = row?.customerCode;
+  const supplierCode = row?.supplierCode || row?.supplier?.supplierCode;
+  const cacheKey = customerCode
+    ? `cust:${customerCode}`
+    : supplierCode
+      ? `sup:${supplierCode}`
+      : "";
 
   const inline = useMemo(
     () =>
       pickContact(
         row?.customerId && typeof row.customerId === "object"
           ? row.customerId
-          : row
+          : row?.supplierId && typeof row.supplierId === "object"
+            ? row.supplierId
+            : row,
       ),
-    [row]
+    [row],
   );
 
   const [fetched, setFetched] = useState(
-    contactCache.get(customerCode) || {
+    (cacheKey && contactCache.get(cacheKey)) || {
       phone: "",
       email: "",
     }
@@ -249,10 +398,10 @@ const useCustomerContact = (row) => {
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    if (!customerCode) return undefined;
+    if (!cacheKey) return undefined;
 
-    if (contactCache.has(customerCode)) {
-      setFetched(contactCache.get(customerCode));
+    if (contactCache.has(cacheKey)) {
+      setFetched(contactCache.get(cacheKey));
       return undefined;
     }
 
@@ -262,12 +411,20 @@ const useCustomerContact = (row) => {
 
     setLoading(true);
 
-    customerApi
-      .getByCode(customerCode)
-      .then((response) => {
-        const found = pickContact(extractCustomer(response));
+    const request = customerCode
+      ? customerApi.getByCode(customerCode)
+      : supplierApi.getByCode(supplierCode);
 
-        contactCache.set(customerCode, found);
+    request
+      .then((response) => {
+        const body = response?.data;
+        const entity =
+          extractCustomer(response) ||
+          body?.supplier ||
+          body?.data?.supplier;
+        const found = pickContact(entity);
+
+        contactCache.set(cacheKey, found);
 
         if (!cancelled) {
           setFetched(found);
@@ -285,7 +442,7 @@ const useCustomerContact = (row) => {
     return () => {
       cancelled = true;
     };
-  }, [customerCode, inline.phone, inline.email]);
+  }, [cacheKey, customerCode, supplierCode, inline.phone, inline.email]);
 
   return {
     contact: {
@@ -373,47 +530,66 @@ export const SHARE_ACTIONS = [
    MESSAGE CONTENT
 ================================================================ */
 
-export const buildShareContent = (row, action, docLink = "") => {
-  const isPurchase = Boolean(row.billNumber);
-  const isDebitNote = Boolean(row.debitNoteNumber) || (Boolean(row.returnNumber) && Boolean(row.supplierName || row.supplier));
-  const isCreditNote = Boolean(row.creditNoteNumber) || (Boolean(row.returnNumber) && Boolean(row.customerName || row.customer));
-  const isGRN = Boolean(row.grnNumber) || Boolean(row.receiptNumber);
+const DOC_TITLE_MAP = {
+  invoice: "Invoice",
+  eway: "E-Way Bill",
+  delivery: "Delivery Note",
+  purchaseBill: "Purchase Bill",
+  purchaseReturn: "Debit Note",
+  salesReturn: "Credit Note",
+  goodsReceipt: "Goods Receipt Note",
+  salesOrder: "Sales Order",
+  salesQuotation: "Sales Quotation",
+  purchaseOrder: "Purchase Order",
+  customerReceipt: "Payment Receipt",
+  supplierPayment: "Payment Voucher",
+  accountingNote: "Credit / Debit Note",
+  expense: "Expense Voucher",
+  purchaseRequisition: "Purchase Requisition",
+  purchaseRfq: "Request for Quotation",
+  supplierQuotation: "Supplier Quotation",
+};
 
-  const docTitle = isPurchase
-    ? "Purchase Bill"
-    : isDebitNote
-      ? "Debit Note"
-      : isCreditNote
-        ? "Credit Note"
-        : isGRN
-          ? "Goods Receipt Note"
-          : "Invoice";
+const getDocDisplayTitle = (row, explicitDocType = "") => {
+  const { docType } = resolveShareDocRef(row, explicitDocType);
+  if (row?.noteType === "CREDIT_NOTE") return "Credit Note";
+  if (row?.noteType === "DEBIT_NOTE") return "Debit Note";
+  return DOC_TITLE_MAP[docType] || "Document";
+};
 
-  const customer =
-    row.customerName ||
-    row.supplierName ||
-    row.partyName ||
-    row.ledgerName ||
-    row.supplier?.supplierName ||
-    row.customer?.customerName ||
-    "Customer";
+const getPartyDisplay = (row = {}) =>
+  row?.customerName ||
+  row?.supplierName ||
+  row?.partyName ||
+  row?.payeeName ||
+  row?.department ||
+  row?.ledgerName ||
+  row?.supplier?.supplierName ||
+  row?.customer?.customerName ||
+  "";
 
-  const no =
-    row.invoiceNumber ||
-    row.billNumber ||
-    row.returnNumber ||
-    row.creditNoteNumber ||
-    row.debitNoteNumber ||
-    row.grnNumber ||
-    row.receiptNumber ||
-    "";
+const formatActionLabel = (action, docTitle) => {
+  if (action.kind === "invoice" && action.mode === "file") {
+    return `Share ${docTitle} PDF`;
+  }
+  return action.label;
+};
+
+export const buildShareContent = (row, action, docLink = "", explicitDocType = "") => {
+  const docTitle = getDocDisplayTitle(row, explicitDocType);
+
+  const customer = getPartyDisplay(row) || "Sir/Madam";
+
+  const no = getRowDocNumber(row);
 
   const totalPaise =
     row.totalAmountPaise !== undefined
       ? row.totalAmountPaise
-      : row.totalAmount !== undefined
-        ? Math.round(Number(row.totalAmount) * 100)
-        : 0;
+      : row.amountPaise !== undefined
+        ? row.amountPaise
+        : row.totalAmount !== undefined
+          ? Math.round(Number(row.totalAmount) * 100)
+          : 0;
 
   const total = money(totalPaise);
   const duePaise =
@@ -426,9 +602,22 @@ export const buildShareContent = (row, action, docLink = "") => {
           : 0;
   const due = money(duePaise);
 
-  const dueDate = niceDate(row.dueDate);
+  const dueDate = niceDate(row.dueDate || row.expectedDeliveryDate || row.validUntil);
   const invDate = niceDate(
-    row.invoiceDate || row.billDate || row.returnDate || row.creditNoteDate || row.receiptDate || row.date
+    row.invoiceDate ||
+      row.billDate ||
+      row.deliveryDate ||
+      row.orderDate ||
+      row.quotationDate ||
+      row.returnDate ||
+      row.creditNoteDate ||
+      row.receiptDate ||
+      row.paymentDate ||
+      row.noteDate ||
+      row.expenseDate ||
+      row.rfqDate ||
+      row.requisitionDate ||
+      row.date,
   );
 
   const whatsapp = action.channel === "whatsapp";
@@ -440,8 +629,11 @@ export const buildShareContent = (row, action, docLink = "") => {
       ? `\n👉 ${bold("View & Print Online (No download needed):")}\n${docLink}\n`
       : "";
 
+    const senderCompany = getTenantCompany()?.name;
+    const fromSuffix = senderCompany ? ` from ${senderCompany}` : "";
+
     return {
-      subject: `${docTitle} ${no} from TrustIQ`,
+      subject: `${docTitle} ${no}${fromSuffix}`,
       body: [
         `Hello ${customer},`,
         ``,
@@ -536,10 +728,10 @@ const previewSend = async (payload) => {
     return;
   }
 
-  const toastId = toast.loading("Preparing invoice PDF...");
+  const toastId = toast.loading("Preparing document PDF...");
 
   try {
-    const blob = await createInvoicePdf(payload.rawRow || payload.invoiceNumber);
+    const blob = await createInvoicePdf(payload.rawRow || payload.invoiceNumber, payload.docType);
 
     const fileName = `${payload.invoiceNumber || "document"}.pdf`;
 
@@ -576,7 +768,7 @@ const previewSend = async (payload) => {
     // Web / mobile browser: open in browser tab directly without prompting to download
     openPdfInBrowser(blob, fileName);
 
-    toast.success("Opening invoice in browser tab. You can view, print, or download.", {
+    toast.success("Opening document in browser tab. You can view, print, or download.", {
       id: toastId,
       duration: 5000,
     });
@@ -600,6 +792,7 @@ const previewSend = async (payload) => {
 const businessSend = async (payload) => {
   try {
     const response = await shareApi.send({
+      docType: payload.docType || undefined,
       invoiceNumber: payload.invoiceNumber,
       channel: payload.channel,
       kind: payload.kind,
@@ -853,7 +1046,7 @@ function SendingAnimation({ channel }) {
           {isEmail ? "Sending to Gmail" : "Sending to WhatsApp"}
         </strong>
 
-        <span>Delivering your invoice...</span>
+        <span>Delivering your document...</span>
       </div>
     </div>
   );
@@ -863,7 +1056,7 @@ function SendingAnimation({ channel }) {
    COMPOSE MODAL
 ================================================================ */
 
-function ShareComposeModal({ row, action, onClose, onSend }) {
+function ShareComposeModal({ row, action, onClose, onSend, docType: explicitDocType }) {
   const { contact, loading: contactLoading } = useCustomerContact(row);
 
   const { settings } = useMessagingStore();
@@ -906,26 +1099,22 @@ function ShareComposeModal({ row, action, onClose, onSend }) {
 
   /* Fetch online document view link on mount */
   useEffect(() => {
-    const no =
-      row.invoiceNumber ||
-      row.billNumber ||
-      row.returnNumber ||
-      row.creditNoteNumber ||
-      row.debitNoteNumber ||
-      row.grnNumber ||
-      row.receiptNumber ||
-      "";
-    if (!no) return;
-    const docType = row.billNumber ? "purchaseBill" : "invoice";
+    const { docType, ref } = resolveShareDocRef(row, explicitDocType);
+    if (!docType || !ref) return;
     shareApi
-      .getDocumentLink(docType, no)
+      .getDocumentLink(docType, ref)
       .then((res) => {
-        if (res?.data?.url) {
+        const token = res?.data?.token;
+        if (token && window.location?.origin?.startsWith("http")) {
+          setDocLink(
+            `${window.location.origin}/print/${encodeURIComponent(docType)}/${encodeURIComponent(token)}`,
+          );
+        } else if (res?.data?.url) {
           setDocLink(res.data.url);
         }
       })
       .catch(() => {});
-  }, [row]);
+  }, [row, explicitDocType]);
 
   /* Load tenant-scoped templates */
 
@@ -1027,12 +1216,13 @@ function ShareComposeModal({ row, action, onClose, onSend }) {
         channel,
         mode: attachPdf ? "file" : "link",
       },
-      docLink
+      docLink,
+      explicitDocType,
     );
 
     setSubject(next.subject);
     setBody(next.body);
-  }, [channel, row, action, attachPdf, docLink, bodyEdited]);
+  }, [channel, row, action, attachPdf, docLink, bodyEdited, explicitDocType]);
 
   /* Escape key */
 
@@ -1093,8 +1283,12 @@ function ShareComposeModal({ row, action, onClose, onSend }) {
 
     const recipient = isEmail ? to.trim() : cleanPhone(to);
 
+    const resolvedDoc = resolveShareDocRef(row, explicitDocType);
+    const docNo = getRowDocNumber(row);
+
     const payload = {
       actionKey: action.key,
+      docType: resolvedDoc.docType || undefined,
       kind: action.kind,
       channel,
       mode: settings.mode,
@@ -1103,27 +1297,21 @@ function ShareComposeModal({ row, action, onClose, onSend }) {
       message: body,
       attachInvoicePdf: attachPdf,
       rawRow: row,
-      invoiceNumber:
-        row.invoiceNumber ||
-        row.billNumber ||
-        row.returnNumber ||
-        row.creditNoteNumber ||
-        row.debitNoteNumber ||
-        row.grnNumber ||
-        row.receiptNumber ||
-        "",
+      invoiceNumber: docNo,
       invoiceId: row._id,
       customerId:
         row.customerId?._id ||
         row.customerId ||
         row.supplierId?._id ||
         row.supplierId ||
+        row.partyId ||
         undefined,
       customerCode: row.customerCode || row.supplierCode || "",
       customerName:
         row.customerName ||
         row.supplierName ||
         row.partyName ||
+        row.payeeName ||
         row.supplier?.supplierName ||
         row.customer?.customerName ||
         "",
@@ -1137,20 +1325,13 @@ function ShareComposeModal({ row, action, onClose, onSend }) {
       channel,
       kind: action.kind,
       to: recipient,
-      invoiceNumber:
-        row.invoiceNumber ||
-        row.billNumber ||
-        row.returnNumber ||
-        row.creditNoteNumber ||
-        row.debitNoteNumber ||
-        row.grnNumber ||
-        row.receiptNumber ||
-        "",
+      invoiceNumber: docNo,
       customerCode: row.customerCode || row.supplierCode || "",
       customerName:
         row.customerName ||
         row.supplierName ||
         row.partyName ||
+        row.payeeName ||
         "",
     };
 
@@ -1200,10 +1381,18 @@ function ShareComposeModal({ row, action, onClose, onSend }) {
      CONTACT HINT
   ================================================================ */
 
+  const isSupplierParty = Boolean(row?.supplierCode || row?.supplierId);
+  const isCustomerParty = Boolean(row?.customerCode || row?.customerId);
+  const profileWord = isSupplierParty ? "supplier" : isCustomerParty ? "customer" : "party";
+  const docTitle = getDocDisplayTitle(row, explicitDocType);
+  const partyLabel = getPartyDisplay(row) || docTitle;
+  const docNo = getRowDocNumber(row);
+  const modalTitle = formatActionLabel(action, docTitle);
+
   const hint = contactLoading
-    ? "Fetching from customer profile..."
+    ? `Fetching from ${profileWord} profile...`
     : !touched && savedValue
-      ? "Auto-filled from customer profile. You can edit it."
+      ? `Auto-filled from ${profileWord} profile. You can edit it.`
       : touched
         ? "Using the value you entered."
         : "No saved contact found. Enter it manually.";
@@ -1235,10 +1424,10 @@ function ShareComposeModal({ row, action, onClose, onSend }) {
           </div>
 
           <div className="shr-head-text">
-            <h3>{action.label}</h3>
+            <h3>{modalTitle}</h3>
 
             <p>
-              {row.customerName || "Customer"} · {row.invoiceNumber}
+              {[partyLabel, docNo].filter(Boolean).join(" · ")}
             </p>
           </div>
 
@@ -1442,9 +1631,13 @@ function ShareComposeModal({ row, action, onClose, onSend }) {
                 value={to}
                 placeholder={
                   contactLoading
-                    ? "Loading customer details..."
+                    ? `Loading ${profileWord} details...`
                     : isEmail
-                      ? "customer@example.com"
+                      ? isSupplierParty
+                        ? "supplier@example.com"
+                        : isCustomerParty
+                          ? "customer@example.com"
+                          : "recipient@example.com"
                       : "98765 43210"
                 }
                 onChange={(e) => {
@@ -1541,11 +1734,10 @@ function ShareComposeModal({ row, action, onClose, onSend }) {
             onClick={async () => {
               const toastId = toast.loading("Opening invoice in browser...");
               try {
-                const blob = await createInvoicePdf(row);
-                openPdfInBrowser(blob, `${row.invoiceNumber || "invoice"}.pdf`);
+                await openDocumentInBrowser(row);
                 toast.success("Opened in new browser tab! You can print or download.", { id: toastId });
               } catch (err) {
-                toast.error("Failed to render invoice PDF", { id: toastId });
+                toast.error("Failed to open invoice preview", { id: toastId });
               }
             }}
           >
@@ -1609,6 +1801,7 @@ function ShareComposeModal({ row, action, onClose, onSend }) {
 
 export default function ShareInvoiceButton({
   row,
+  docType = "",
   disabled = false,
   onSend,
   className = "",
@@ -1624,11 +1817,14 @@ export default function ShareInvoiceButton({
 
   const [active, setActive] = useState(null);
 
-  const isCancelled = row?.status === "CANCELLED";
+  const isCancelled = row?.status === "CANCELLED" || row?.status === "REJECTED";
 
   const isPaid = ["PAID", "SETTLED"].includes(row?.paymentStatus);
 
   const isPosted = row?.status === "POSTED";
+
+  const resolvedMeta = resolveShareDocRef(row, docType);
+  const supportsReminder = ["invoice", "purchaseBill"].includes(resolvedMeta.docType);
 
   useBodyLock(Boolean(menu) && isMobile);
 
@@ -1636,12 +1832,16 @@ export default function ShareInvoiceButton({
 
   const reasonDisabled = (action) => {
     if (isCancelled) {
-      return "Invoice is cancelled";
+      return `Document is ${String(row?.status || "cancelled").toLowerCase()}`;
     }
 
     if (action.kind === "reminder") {
+      if (!supportsReminder) {
+        return "For invoices & purchase bills only";
+      }
+
       if (!isPosted) {
-        return "Post the invoice first";
+        return "Post the document first";
       }
 
       if (isPaid) {
@@ -1760,18 +1960,11 @@ export default function ShareInvoiceButton({
       <div className="shr-menu-title">
         <div>
           <strong>
-            {row.customerName || row.supplierName || row.partyName || "Party"}
+            {getPartyDisplay(row) || getDocDisplayTitle(row, docType)}
           </strong>
 
           <span>
-            {row.invoiceNumber ||
-              row.billNumber ||
-              row.returnNumber ||
-              row.creditNoteNumber ||
-              row.debitNoteNumber ||
-              row.grnNumber ||
-              row.receiptNumber ||
-              ""}
+            {getRowDocNumber(row)}
           </span>
         </div>
 
@@ -1787,9 +1980,9 @@ export default function ShareInvoiceButton({
         )}
       </div>
 
-      {SHARE_ACTIONS.map((action) => {
+      {SHARE_ACTIONS.filter((a) => a.kind !== "reminder" || supportsReminder).map((action) => {
         const reason = reasonDisabled(action);
-
+        const docTitle = getDocDisplayTitle(row, docType);
         const ActionIcon = action.icon;
 
         return (
@@ -1802,13 +1995,12 @@ export default function ShareInvoiceButton({
             onClick={async () => {
               setMenu(null);
               if (action.key === "open-browser") {
-                const toastId = toast.loading("Opening invoice in browser...");
+                const toastId = toast.loading(`Opening ${docTitle} in browser...`);
                 try {
-                  const blob = await createInvoicePdf(row);
-                  openPdfInBrowser(blob, `${row.invoiceNumber || "invoice"}.pdf`);
+                  await openDocumentInBrowser(row, docType);
                   toast.success("Opened in new browser tab! You can print or download.", { id: toastId });
                 } catch (err) {
-                  toast.error("Failed to render invoice PDF", { id: toastId });
+                  toast.error(`Failed to open ${docTitle} preview`, { id: toastId });
                 }
                 return;
               }
@@ -1822,7 +2014,7 @@ export default function ShareInvoiceButton({
             </span>
 
             <span className="shr-item-text">
-              <strong>{action.label}</strong>
+              <strong>{formatActionLabel(action, docTitle)}</strong>
 
               <small>{reason || action.hint}</small>
             </span>
@@ -1843,7 +2035,7 @@ export default function ShareInvoiceButton({
         disabled={disabled}
         aria-haspopup="menu"
         aria-expanded={Boolean(menu)}
-        aria-label={`Share ${row?.invoiceNumber || row?.billNumber || row?.returnNumber || row?.receiptNumber || "document"}`}
+        aria-label={`Share ${getRowDocNumber(row) || "document"}`}
         onClick={toggleMenu}
       >
         <Share2 size={14} strokeWidth={2.5} />
@@ -1874,6 +2066,7 @@ export default function ShareInvoiceButton({
         <ShareComposeModal
           row={row}
           action={active}
+          docType={docType}
           onClose={() => setActive(null)}
           onSend={onSend}
         />

@@ -15,6 +15,8 @@ import DataList from "../../../components/common/DataList/DataList";
 import StatusField from "../../../components/common/StatusField/StatusField";
 import ConfirmModal from "../../../components/common/ConfirmModal/ConfirmModal";
 import Button from "../../../components/common/Form/Button";
+import { PrintInvoiceButton } from "../../../invoice-templates/TemplateManager";
+import ShareInvoiceButton from "../../../components/common/ShareInvoice/ShareInvoiceButton";
 
 import { saveCsvFile } from "../../../components/common/DataList/fileDownload";
 
@@ -1292,6 +1294,46 @@ function SalesQuotationsList() {
         render: (value) => (
           <StatusField value={value} />
         ),
+      },
+      {
+        key: "print",
+        label: "Print",
+        sortable: false,
+        render: (_, row) =>
+          row.status === "CANCELLED" ? (
+            <span className="dl-muted-value">—</span>
+          ) : (
+            <div
+              className="sip-cell"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <PrintInvoiceButton
+                invoiceNumber={row.quotationNumber}
+                invoice={row}
+                fetchInvoice={async () => {
+                  const res = await quotationApi.getById(row._id);
+                  return res?.data?.data || res?.data || row;
+                }}
+                kind="salesQuotation"
+              />
+            </div>
+          ),
+      },
+      {
+        key: "share",
+        label: "Share",
+        sortable: false,
+        render: (_, row) =>
+          row.status === "CANCELLED" ? (
+            <span className="dl-muted-value">—</span>
+          ) : (
+            <div
+              className="sip-cell"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <ShareInvoiceButton row={row} docType="salesQuotation" />
+            </div>
+          ),
       },
       {
         key: "workflow",

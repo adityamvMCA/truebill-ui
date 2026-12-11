@@ -48,6 +48,7 @@ const routes = {
 
     invoices: "/sales/invoices",
     pos: "/sales/pos",
+    quickBill: "/sales/quick-bill",
     createInvoice: "/sales/invoices/create",
     viewInvoice: "/sales/invoices/view/:invoiceNumber",
     editInvoice: "/sales/invoices/edit/:invoiceNumber",
@@ -212,8 +213,8 @@ const routes = {
     bank: "/accounting/bank-ledger",
     lreport:"/accounting/ledger-insights",
     lfullreport:"/accounting/ledger/:ledgerCode",
-    items:"products/report",
-    itemsCode:"products/:productCode/report",
+    items:"/products/report",
+    itemsCode:"/products/:productCode/report",
     billwiseprofit:"/bill-wise-profit",
     audittrail:"/audit-trail",
     pl:"/profit-loss"
@@ -221,7 +222,7 @@ const routes = {
 
   note: {
     notes: "/accounting/notes",
-    noteForm: "accounting/notes/new",
+    noteForm: "/accounting/notes/new",
   },
 
   tax: {
