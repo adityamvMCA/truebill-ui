@@ -44,6 +44,13 @@ import SalesInvoiceCreate from "../../pages/sales/invoices/SalesInvoiceCreate";
 import SalesInvoicesList from "../../pages/sales/invoices/SalesInvoicesList";
 import PosBilling from "../../pages/sales/pos/PosBilling";
 import QuickBill from "../../pages/sales/quick-bill/QuickBill";
+import RecurringInvoices from "../../pages/sales/invoices/RecurringInvoices";
+import PriceLists from "../../pages/sales/price-lists/PriceLists";
+import PaymentReminders from "../../pages/sales/invoices/PaymentReminders";
+import Budgets from "../../pages/Expenses/Budgets";
+import ChequesRegister from "../../pages/accounting/ChequesRegister";
+import FixedAssets from "../../pages/assets/FixedAssets";
+import YearClosing from "../../pages/accounting/YearClosing/YearClosing";
 import Employees from "../../pages/hr/Employees";
 import Payroll from "../../pages/hr/Payroll";
 import SalesOrderCreation from "../../pages/sales-orders/SalesOrderCreation";
@@ -441,6 +448,18 @@ const AppRouter = () => (
             path={routes.sales.quickBill}
             element={gated("sales.invoices", <QuickBill />)}
           />
+
+          <Route
+            path={routes.sales.recurringInvoices}
+            element={gated("sales.invoices", <RecurringInvoices />)}
+          />
+          <Route path={routes.sales.priceLists} element={<PriceLists />} />
+          <Route path={routes.sales.paymentReminders} element={<PaymentReminders />} />
+          <Route path={routes.expenses.budgets} element={<Budgets />} />
+          <Route path={routes.accounting.cheques} element={<ChequesRegister />} />
+          <Route path={routes.accounting.yearClosing} element={<YearClosing />} />
+          <Route path={routes.assets.index} element={<FixedAssets />} />
+          <Route path={routes.assets.list} element={<FixedAssets />} />
 
           <Route
             path={routes.sales.createInvoice}

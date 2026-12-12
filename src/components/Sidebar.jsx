@@ -715,6 +715,33 @@ const getMenuItems = (responseData) => {
                 order: 0.6,
               });
             }
+            if (!children.some((c) => c.path === "/sales/recurring-invoices")) {
+              extraItems.push({
+                _id: "recurring-invoices-menu-item",
+                label: "Recurring Invoices",
+                path: "/sales/recurring-invoices",
+                icon: CalendarDays,
+                order: 0.7,
+              });
+            }
+            if (!children.some((c) => c.path === "/sales/price-lists")) {
+              extraItems.push({
+                _id: "price-lists-menu-item",
+                label: "Price Lists",
+                path: "/sales/price-lists",
+                icon: Tags,
+                order: 0.8,
+              });
+            }
+            if (!children.some((c) => c.path === "/sales/payment-reminders")) {
+              extraItems.push({
+                _id: "payment-reminders-menu-item",
+                label: "Overdue Reminders",
+                path: "/sales/payment-reminders",
+                icon: Bell,
+                order: 0.9,
+              });
+            }
             if (extraItems.length > 0) {
               const invIdx = children.findIndex((c) => c.path === "/sales/invoices");
               if (invIdx !== -1) {
@@ -726,6 +753,46 @@ const getMenuItems = (responseData) => {
               } else {
                 finalChildren = [...extraItems, ...children];
               }
+            }
+          }
+
+          if (String(item.label).toLowerCase() === "accounting" || String(item.group || "").toLowerCase() === "accounting") {
+            const accExtras = [];
+            if (!children.some((c) => c.path === "/accounting/cheques")) {
+              accExtras.push({
+                _id: "accounting-cheques-menu-item",
+                label: "Cheque & PDC Register",
+                path: "/accounting/cheques",
+                icon: Banknote,
+                order: 8.5,
+              });
+            }
+            if (!children.some((c) => c.path === "/accounting/year-closing")) {
+              accExtras.push({
+                _id: "accounting-year-closing-menu-item",
+                label: "Year Closing & Tally",
+                path: "/accounting/year-closing",
+                icon: Scale,
+                order: 9.5,
+              });
+            }
+            if (accExtras.length > 0) {
+              finalChildren = [...finalChildren, ...accExtras];
+            }
+          }
+
+          if (String(item.label).toLowerCase() === "expenses" || String(item.group || "").toLowerCase() === "expenses") {
+            if (!children.some((c) => c.path === "/expenses/budgets")) {
+              finalChildren = [
+                ...finalChildren,
+                {
+                  _id: "expenses-budgets-menu-item",
+                  label: "Budgets & Variance",
+                  path: "/expenses/budgets",
+                  icon: PieChart,
+                  order: 9,
+                },
+              ];
             }
           }
 
@@ -825,6 +892,24 @@ const getMenuItems = (responseData) => {
         },
       ],
       hadChildren: true,
+    });
+  }
+
+  const hasAssets = allItems.some(
+    (item) =>
+      item.path === "/assets/list" ||
+      item.children?.some((c) => c.path === "/assets/list")
+  );
+  if (!hasAssets) {
+    allItems.push({
+      _id: "fixed-assets-menu-group",
+      group: "assets",
+      label: "Fixed Assets",
+      path: "/assets/list",
+      icon: Building2,
+      order: 84,
+      children: [],
+      hadChildren: false,
     });
   }
 

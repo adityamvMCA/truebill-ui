@@ -218,6 +218,9 @@ const toFormData = (record) => ({
   gstRate: String(record.gstRate ?? 0),
   salePrice: String(record.salePrice ?? 0),
   purchasePrice: String(record.purchasePrice ?? 0),
+  mrp: record.mrp == null ? "" : String(record.mrp),
+  batchNumber: record.batchNumber ?? "",
+  expiryDate: record.expiryDate ? new Date(record.expiryDate).toISOString().slice(0, 10) : "",
   reorderLevel: String(record.reorderLevel ?? 0),
 
   trackInventory:
@@ -254,6 +257,12 @@ const toEditableValues = (record) => {
     gstRate: Number(record.gstRate),
     salePrice: Number(record.salePrice),
     purchasePrice: Number(record.purchasePrice),
+    mrp:
+      record.mrp === undefined || record.mrp === null || String(record.mrp).trim() === ""
+        ? null
+        : Number(record.mrp),
+    batchNumber: String(record.batchNumber ?? "").trim().toUpperCase() || null,
+    expiryDate: record.expiryDate ? new Date(record.expiryDate).toISOString().slice(0, 10) : null,
 
     trackInventory,
 
@@ -1172,6 +1181,18 @@ function ProductDetailsModal({
               formData.purchasePrice,
             )}
           </DetailItem>
+
+          <DetailItem label="MRP">
+            {formData.mrp !== "" ? formatCurrency(formData.mrp) : "—"}
+          </DetailItem>
+
+          <DetailItem label="Batch Number">
+            {formData.batchNumber || "—"}
+          </DetailItem>
+
+          <DetailItem label="Expiry Date">
+            {formData.expiryDate || "—"}
+          </DetailItem>
         </div>
       );
     }
@@ -1230,6 +1251,19 @@ function ProductDetailsModal({
             }
           />
         ))}
+
+        <Input
+          label="MRP (₹)"
+          name="mrp"
+          type="number"
+          inputMode="decimal"
+          min="0"
+          max="1000000000"
+          step="0.01"
+          placeholder="Optional MRP"
+          value={formData.mrp}
+          onChange={(event) => updateField("mrp", event.target.value)}
+        />
       </div>
     );
   };
@@ -1270,6 +1304,25 @@ function ProductDetailsModal({
                 event.target.value,
               )
             }
+          />
+
+          <Input
+            label="Batch Number"
+            name="batchNumber"
+            type="text"
+            maxLength={80}
+            value={formData.batchNumber}
+            disabled={!inventoryEnabled}
+            onChange={(event) => updateField("batchNumber", event.target.value)}
+          />
+
+          <Input
+            label="Expiry Date"
+            name="expiryDate"
+            type="date"
+            value={formData.expiryDate}
+            disabled={!inventoryEnabled}
+            onChange={(event) => updateField("expiryDate", event.target.value)}
           />
         </div>
       )}

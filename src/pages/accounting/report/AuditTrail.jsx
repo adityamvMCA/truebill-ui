@@ -31,8 +31,19 @@ const EMPTY_REPORT = {
 
 const BOOKS = [
   { key: "ALL", label: "All books" },
-  { key: "SALES_INVOICE", label: "Sales bills" },
+  { key: "SALES_INVOICE", label: "Sales invoices" },
   { key: "PURCHASE_BILL", label: "Purchase bills" },
+  { key: "CUSTOMER_RECEIPT", label: "Customer receipts" },
+  { key: "SUPPLIER_PAYMENT", label: "Supplier payments" },
+  { key: "SALESORDER", label: "Sales orders" },
+  { key: "PURCHASEORDER", label: "Purchase orders" },
+  { key: "SALESQUOTATION", label: "Sales quotations" },
+  { key: "DELIVERY_NOTE", label: "Delivery notes" },
+  { key: "SALES_RETURN", label: "Sales returns" },
+  { key: "EXPENSE", label: "Expenses" },
+  { key: "CUSTOMER", label: "Customers" },
+  { key: "SUPPLIER", label: "Suppliers" },
+  { key: "PRODUCT", label: "Products" },
 ];
 
 const ACTION_OPTIONS = [

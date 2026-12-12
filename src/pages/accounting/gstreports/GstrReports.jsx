@@ -1405,6 +1405,7 @@ const MAX_RANGE_DAYS = 366;
 const REPORTS = [
   { key: "GSTR1", label: "GSTR-1" },
   { key: "GSTR3B", label: "GSTR-3B" },
+  { key: "GSTR2B", label: "GSTR-2B Match" },
 ];
 
 const PERIODS = [
@@ -1794,6 +1795,9 @@ function GstrReports() {
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState("");
+  const [g2bResult, setG2bResult] = useState(null);
+  const [g2bBusy, setG2bBusy] = useState(false);
+  const [g2bFilter, setG2bFilter] = useState("ALL");
 
   const requestRef = useRef(0);
 
@@ -1829,6 +1833,11 @@ function GstrReports() {
   );
 
   const load = useCallback(async () => {
+    if (report === "GSTR2B") {
+      setLoading(false);
+      setError("");
+      return;
+    }
     if (!fromDate || !toDate || dateRangeError) {
       setLoading(false);
       return;
@@ -1855,7 +1864,7 @@ function GstrReports() {
             "GSTR-1 response is invalid. Check the gstrReports API route.",
           );
         }
-      } else {
+      } else if (report === "GSTR3B") {
         const response = await api.gstrReports.gstr3b(params);
 
         payload = response?.data;
@@ -3013,6 +3022,181 @@ function GstrReports() {
             </>
           )}
         </>
+      )}
+
+      {!dateRangeError && report === "GSTR2B" && (
+        <div className="dl-card gr-block">
+          <div className="gr-block-title" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
+            <div>
+              <h3>GSTR-2B ITC Reconciliation</h3>
+              <p>
+                Upload your GSTR-2B JSON downloaded from the GST portal to compare supplier ITC against posted Purchase Bills ({fromDate} to {toDate}).
+              </p>
+            </div>
+
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <label
+                className="form-button form-button-primary"
+                style={{ cursor: g2bBusy ? "not-allowed" : "pointer", textDecoration: "none" }}
+              >
+                <Download size={14} />
+                <span>{g2bBusy ? "Matching..." : "Upload GSTR-2B JSON"}</span>
+                <input
+                  type="file"
+                  accept=".json,application/json"
+                  hidden
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = "";
+                    if (!file) return;
+                    try {
+                      setG2bBusy(true);
+                      const text = await file.text();
+                      const portalData = JSON.parse(text);
+                      const res = await api.gstrReports.reconcileGstr2b({
+                        fromDate,
+                        toDate,
+                        portalData,
+                      });
+                      setG2bResult(res?.data || null);
+                      toast.success("GSTR-2B reconciliation complete");
+                    } catch (err) {
+                      toast.error(err?.response?.data?.message || err?.message || "Invalid GSTR-2B JSON file");
+                    } finally {
+                      setG2bBusy(false);
+                    }
+                  }}
+                />
+              </label>
+
+              <button
+                type="button"
+                className="form-button form-button-secondary"
+                disabled={g2bBusy}
+                onClick={async () => {
+                  try {
+                    setG2bBusy(true);
+                    const res = await api.gstrReports.reconcileGstr2b({
+                      fromDate,
+                      toDate,
+                      portalData: [],
+                    });
+                    setG2bResult(res?.data || null);
+                  } catch (err) {
+                    toast.error(err?.response?.data?.message || "Failed to load books for GSTR-2B");
+                  } finally {
+                    setG2bBusy(false);
+                  }
+                }}
+              >
+                <RefreshCw size={14} />
+                <span>Check Books Only</span>
+              </button>
+            </div>
+          </div>
+
+          {g2bResult?.summary && (
+            <>
+              <div className="gr-cards" style={{ marginBottom: 14 }}>
+                <div className="gr-card">
+                  <div className="gr-card-body">
+                    <span className="gr-card-label">Matched</span>
+                    <span className="gr-card-value">{g2bResult.summary.matchedCount}</span>
+                    <span className="gr-card-note">ITC {money(g2bResult.summary.matchedItcPaise)}</span>
+                  </div>
+                </div>
+                <div className="gr-card">
+                  <div className="gr-card-body">
+                    <span className="gr-card-label">Mismatches</span>
+                    <span className="gr-card-value">{g2bResult.summary.mismatchCount}</span>
+                    <span className="gr-card-note">Tax / value variance</span>
+                  </div>
+                </div>
+                <div className="gr-card">
+                  <div className="gr-card-body">
+                    <span className="gr-card-label">Missing in Books</span>
+                    <span className="gr-card-value">{g2bResult.summary.missingInBooksCount}</span>
+                    <span className="gr-card-note">In 2B but not entered</span>
+                  </div>
+                </div>
+                <div className="gr-card">
+                  <div className="gr-card-body">
+                    <span className="gr-card-label">Missing in GSTR-2B</span>
+                    <span className="gr-card-value">{g2bResult.summary.missingIn2bCount}</span>
+                    <span className="gr-card-note">At-risk ITC {money(g2bResult.summary.atRiskItcPaise)}</span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="dl-quick-filters" style={{ marginBottom: 10 }}>
+                {[
+                  { key: "ALL", label: "All" },
+                  { key: "MATCHED", label: "Matched" },
+                  { key: "MISMATCH", label: "Mismatch" },
+                  { key: "MISSING_IN_BOOKS", label: "Missing in Books" },
+                  { key: "MISSING_IN_2B", label: "Missing in 2B" },
+                ].map((tab) => (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    className={g2bFilter === tab.key ? "active" : ""}
+                    onClick={() => setG2bFilter(tab.key)}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="dl-table-wrapper">
+                <table className="dl-table gr-table">
+                  <thead>
+                    <tr>
+                      <th>Status</th>
+                      <th>Supplier &amp; GSTIN</th>
+                      <th>Invoice No.</th>
+                      <th className="gr-num">Books ITC</th>
+                      <th className="gr-num">GSTR-2B ITC</th>
+                      <th className="gr-num">Difference</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(g2bResult.rows || [])
+                      .filter((r) => g2bFilter === "ALL" || r.status === g2bFilter)
+                      .map((r, idx) => (
+                        <tr key={`${r.invoiceNumber}-${idx}`}>
+                          <td>
+                            <StatusBadge
+                              className={
+                                r.status === "MATCHED"
+                                  ? "dl-status-active"
+                                  : r.status === "MISMATCH"
+                                    ? "dl-status-pending"
+                                    : "dl-status-cancelled"
+                              }
+                              label={r.status.replace(/_/g, " ")}
+                            />
+                          </td>
+                          <td>
+                            <div className="dl-customer">
+                              <strong>{r.supplierName}</strong>
+                              <span>{r.supplierGstin}</span>
+                            </div>
+                          </td>
+                          <td>
+                            <strong>{r.invoiceNumber}</strong>
+                            {r.billNumber && <span style={{ display: "block", fontSize: 11, color: "#64748b" }}>{r.billNumber}</span>}
+                          </td>
+                          <td className="gr-num">{money(r.booksItcPaise)}</td>
+                          <td className="gr-num">{money(r.portalItcPaise)}</td>
+                          <td className="gr-num">{signedMoney(r.differencePaise)}</td>
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+        </div>
       )}
     </div>
   );

@@ -2068,6 +2068,7 @@ import {
   Send,
   ShoppingCart,
   Zap,
+  RefreshCw,
 } from "lucide-react";
 
 import toast from "react-hot-toast";
@@ -4033,13 +4034,33 @@ function SalesInvoicesListContent() {
         }}
         onExport={handleExport}
         addButton={
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
             <button
               type="button"
-              className="so-primary-button"
+              className="form-button form-button-secondary"
               style={{
-                background: "#d97706",
-                borderColor: "#b45309",
+                borderColor: "var(--primary-soft)",
+                background: "var(--primary-light)",
+                color: "var(--primary-color)",
+                height: 36,
+                borderRadius: 7,
+              }}
+              disabled={actionsDisabled}
+              onClick={() => navigate(routes.sales?.recurringInvoices || "/sales/recurring-invoices")}
+              title="Manage Recurring / Scheduled Invoices"
+            >
+              <RefreshCw size={15} />
+              <span>Recurring</span>
+            </button>
+            <button
+              type="button"
+              className="form-button form-button-secondary"
+              style={{
+                borderColor: "var(--primary-soft)",
+                background: "var(--primary-light)",
+                color: "var(--primary-color)",
+                height: 36,
+                borderRadius: 7,
               }}
               disabled={actionsDisabled}
               onClick={() => navigate(routes.sales?.quickBill || "/sales/quick-bill")}
@@ -4050,14 +4071,17 @@ function SalesInvoicesListContent() {
             </button>
             <button
               type="button"
-              className="so-primary-button"
+              className="form-button form-button-secondary"
               style={{
-                background: "#16a34a",
-                borderColor: "#15803d",
+                borderColor: "var(--primary-soft)",
+                background: "var(--primary-light)",
+                color: "var(--primary-color)",
+                height: 36,
+                borderRadius: 7,
               }}
               disabled={actionsDisabled}
               onClick={() => navigate(routes.sales?.pos || "/sales/pos")}
-              title="Open Fast POS Counter Billing (myBillBook style)"
+              title="Open Fast POS Counter Billing"
             >
               <ShoppingCart size={16} />
               <span>POS Billing</span>

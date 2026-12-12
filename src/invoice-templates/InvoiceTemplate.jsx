@@ -179,6 +179,22 @@ export default function InvoiceTemplate({ invoice, templateId, template, company
             )}
           </div>
           {s.notes && invoice.notes && <div className="sm"><div className="muted">{L.notes}</div>{invoice.notes}</div>}
+          {invoice.eInvoice?.status === "GENERATED" && invoice.eInvoice?.irn && (
+            <div className="row2" style={{ marginTop: 6, paddingTop: 6, borderTop: "1px dashed #cbd5e1", alignItems: "center" }}>
+              <div className="sm" style={{ flex: 1 }}>
+                <div className="muted">E-Invoice IRN</div>
+                <div style={{ wordBreak: "break-all", fontSize: 10 }}>{invoice.eInvoice.irn}</div>
+                {invoice.eInvoice.ackNumber && (
+                  <div className="muted">Ack: {invoice.eInvoice.ackNumber}</div>
+                )}
+              </div>
+              {invoice.eInvoice.signedQrCode && (
+                <div className="c">
+                  <QRCodeSVG value={invoice.eInvoice.signedQrCode} size={small ? 56 : 70} />
+                </div>
+              )}
+            </div>
+          )}
         </div>
         <table className="totals">
           <tbody>

@@ -49,6 +49,9 @@ const routes = {
     invoices: "/sales/invoices",
     pos: "/sales/pos",
     quickBill: "/sales/quick-bill",
+    recurringInvoices: "/sales/recurring-invoices",
+    priceLists: "/sales/price-lists",
+    paymentReminders: "/sales/payment-reminders",
     createInvoice: "/sales/invoices/create",
     viewInvoice: "/sales/invoices/view/:invoiceNumber",
     editInvoice: "/sales/invoices/edit/:invoiceNumber",
@@ -175,6 +178,8 @@ const routes = {
     supplierledger: "/accounting/supplier-ledger",
     cashBook: "/accounting/cash-book",
     pettyCash: "/accounting/petty-cash",
+    cheques: "/accounting/cheques",
+    yearClosing: "/accounting/year-closing",
   },
 
   entrySheet: {
@@ -199,6 +204,7 @@ const routes = {
     create: "/expenses/create",
     details: "/expenses/details",
     categories: "/expenses/categories",
+    budgets: "/expenses/budgets",
     approval: "/expenses/approval",
   },
 

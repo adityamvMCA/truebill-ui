@@ -38,8 +38,10 @@ import StatusField from "../../../components/common/StatusField/StatusField";
 
 import api from "../../../services/api";
 import salesInvoiceApi from "../../../services/modules/salesInvoiceApi";
+import { priceListApi } from "../../../services/modules/enterpriseApi";
 
 import EwayBillPanel from "./EwayBillPanel";
+import EInvoicePanel from "./EInvoicePanel";
 import ScanBarcodeModal from "../../barcode/ScanBarcodeModal";
 import { PrintDocument } from "../../../invoice-templates/TemplateManager";
 import ShareInvoiceButton from "./ShareInvoice";
@@ -658,6 +660,8 @@ function SalesInvoiceForm({
     selectedCustomerRecord,
     setSelectedCustomerRecord,
   ] = useState(null);
+
+  const [priceListRules, setPriceListRules] = useState(null);
 
   const [products, setProducts] =
     useState([]);
@@ -1300,6 +1304,15 @@ function SalesInvoiceForm({
       customer || null,
     );
 
+    if (id && id !== form.customerId) {
+      priceListApi
+        .resolve({ customerId: id })
+        .then((r) => setPriceListRules(r?.data?.data || null))
+        .catch(() => setPriceListRules(null));
+    } else if (!id) {
+      setPriceListRules(null);
+    }
+
     if (id === form.customerId) return;
 
     setForm((previous) => ({
@@ -1461,9 +1474,26 @@ function SalesInvoiceForm({
             product?.unit || "",
           hsnSacCode:
             product?.hsnSacCode || "",
-          unitRate: String(
-            product?.salePrice ?? 0,
-          ),
+          unitRate: (() => {
+            const base = Number(product?.salePrice ?? 0);
+            if (priceListRules?.found) {
+              const itemRule = priceListRules.itemsByProductId?.[id];
+              if (itemRule?.customRate !== null && itemRule?.customRate !== undefined) {
+                return String(itemRule.customRate);
+              }
+              const markup = Number(priceListRules.markupPercent || 0);
+              return String(Math.round(base * (1 + markup / 100) * 100) / 100);
+            }
+            return String(base);
+          })(),
+          discountPercent: (() => {
+            if (priceListRules?.found) {
+              const itemRule = priceListRules.itemsByProductId?.[id];
+              const disc = itemRule?.discountPercent ?? priceListRules.defaultDiscountPercent ?? 0;
+              return String(disc);
+            }
+            return item.discountPercent ?? "0";
+          })(),
           gstRate:
             form.taxMode === "NONE"
               ? 0
@@ -3653,6 +3683,18 @@ function SalesInvoiceForm({
               onUpdated={applyInvoice}
             />
           )}
+
+        {(viewing || editing) && invoice && invoice.status === "POSTED" && (
+          <EInvoicePanel
+            invoice={invoice}
+            disabled={
+              saving ||
+              uncertainResult ||
+              Boolean(confirmation)
+            }
+            onUpdated={applyInvoice}
+          />
+        )}
 
         <div
           className="doc-mobile-bar"

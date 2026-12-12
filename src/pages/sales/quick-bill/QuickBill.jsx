@@ -30,14 +30,19 @@ import {
   ArrowRight,
   Zap,
   ExternalLink,
+  Split,
+  Wallet,
+  Warehouse as WarehouseIcon,
 } from "lucide-react";
 
 import productApi from "../../../services/modules/productApi";
 import customerApi from "../../../services/modules/customer.api";
 import customerReceiptApi from "../../../services/modules/customerReceiptApi";
 import salesInvoiceApi from "../../../services/modules/salesInvoiceApi";
+import warehouseApi from "../../../services/modules/warehouseApi";
 import barcodeApi from "../../../services/modules/barcodeApi";
 import productCategoryApi from "../../../services/modules/productCategoryApi";
+import { priceListApi } from "../../../services/modules/enterpriseApi";
 import routes from "../../../config/routes";
 import ScanBarcodeModal from "../../barcode/ScanBarcodeModal";
 import ScanSessionPanel from "../../barcode/ScanSessionPanel";
@@ -175,13 +180,30 @@ export default function QuickBill() {
   const [selectedSavedCustomer, setSelectedSavedCustomer] = useState(null);
   const [savedCustomerSearch, setSavedCustomerSearch] = useState("");
   const [isSavedDropdownOpen, setIsSavedDropdownOpen] = useState(false);
+  const [priceListRules, setPriceListRules] = useState(null);
 
   // Payment & receipt ledgers
-  const [paymentMode, setPaymentMode] = useState("CASH"); // CASH | UPI | CARD | CREDIT
+  const [paymentMode, setPaymentMode] = useState("CASH"); // CASH | UPI | CARD | CREDIT | SPLIT
   const [receiptLedgers, setReceiptLedgers] = useState([]);
   const [receiptLedgerId, setReceiptLedgerId] = useState("");
   const [referenceNumber, setReferenceNumber] = useState("");
   const [cashTendered, setCashTendered] = useState("");
+  const [splitPayments, setSplitPayments] = useState([
+    { paymentMode: "CASH", receiptLedgerId: "", amount: "", referenceNumber: "" },
+    { paymentMode: "UPI", receiptLedgerId: "", amount: "", referenceNumber: "" },
+  ]);
+
+  // Warehouses, Bill-level discount, & Counter Shift
+  const [warehouses, setWarehouses] = useState([]);
+  const [warehouseId, setWarehouseId] = useState("");
+  const [billDiscountPercent, setBillDiscountPercent] = useState("");
+  const [showShiftModal, setShowShiftModal] = useState(false);
+  const [shiftData, setShiftData] = useState({ activeShift: null, liveSummary: null, todaySummary: null });
+  const [shiftHistory, setShiftHistory] = useState([]);
+  const [shiftLoading, setShiftLoading] = useState(false);
+  const [openingCashInput, setOpeningCashInput] = useState("0");
+  const [closingCashInput, setClosingCashInput] = useState("");
+  const [shiftNotes, setShiftNotes] = useState("");
 
   // Held bills
   const [heldBills, setHeldBills] = useState(() => {
@@ -239,10 +261,11 @@ export default function QuickBill() {
 
     try {
       setLoadingProducts(true);
-      const [prodRes, custRes, ledgerRes] = await Promise.allSettled([
+      const [prodRes, custRes, ledgerRes, whRes] = await Promise.allSettled([
         fetchAllActiveProducts(),
         customerApi.getAll({ limit: 100, status: "Active" }),
         customerReceiptApi.getReceiptLedgers(),
+        warehouseApi.getAll({ status: "ACTIVE", limit: 100 }),
         productCategoryApi.getAll(),
       ]);
 
@@ -261,6 +284,11 @@ export default function QuickBill() {
       if (ledgerRes.status === "fulfilled" && ledgerRes.value?.data) {
         const rows = Array.isArray(ledgerRes.value.data?.data) ? ledgerRes.value.data.data : [];
         setReceiptLedgers(rows);
+      }
+
+      if (whRes.status === "fulfilled" && whRes.value?.data) {
+        const wRows = Array.isArray(whRes.value.data?.data) ? whRes.value.data.data : [];
+        setWarehouses(wRows);
       }
     } catch (err) {
       console.error("QuickBill init failed:", err);
@@ -355,6 +383,18 @@ export default function QuickBill() {
     return () => clearTimeout(timer);
   }, [walkInPhone, customers, customerMode]);
 
+  useEffect(() => {
+    const activeCust = customerMode === "SAVED" ? selectedSavedCustomer : matchedCustomer;
+    if (!activeCust?._id) {
+      setPriceListRules(null);
+      return;
+    }
+    priceListApi
+      .resolve({ customerId: activeCust._id })
+      .then((res) => setPriceListRules(res?.data?.data || null))
+      .catch(() => setPriceListRules(null));
+  }, [customerMode, selectedSavedCustomer, matchedCustomer]);
+
   const addToCart = useCallback(
     (product, qtyToAdd = 1) => {
       if (!product) return;
@@ -376,7 +416,19 @@ export default function QuickBill() {
           return updated;
         }
 
-        const unitRate = Number(product.salePrice) || Number(product.price) || 0;
+        const baseRate = Number(product.salePrice) || Number(product.price) || 0;
+        let unitRate = baseRate;
+        let tierDiscount = 0;
+        if (priceListRules?.found) {
+          const itemRule = priceListRules.itemsByProductId?.[pId];
+          if (itemRule?.customRate !== null && itemRule?.customRate !== undefined) {
+            unitRate = Number(itemRule.customRate);
+          } else {
+            const markup = Number(priceListRules.markupPercent || 0);
+            unitRate = Math.round(baseRate * (1 + markup / 100) * 100) / 100;
+          }
+          tierDiscount = Number(itemRule?.discountPercent ?? priceListRules.defaultDiscountPercent ?? 0);
+        }
         const gstRate = VALID_GST_RATES.has(Number(product.gstRate))
           ? Number(product.gstRate)
           : 0;
@@ -389,14 +441,14 @@ export default function QuickBill() {
           unit: product.unit || "Pcs",
           unitRate,
           quantity: count,
-          discountPercent: 0,
+          discountPercent: tierDiscount,
           gstRate,
         };
         playBeep(920, 0.07);
         return [...prev, { ...fresh, ...computeLineTotals(fresh, taxMode) }];
       });
     },
-    [taxMode]
+    [taxMode, priceListRules]
   );
 
   // Recalculate cart display totals if taxMode changes
@@ -672,6 +724,11 @@ export default function QuickBill() {
     setSaveAsCustomer(true);
     setCashTendered("");
     setReferenceNumber("");
+    setBillDiscountPercent("");
+    setSplitPayments([
+      { paymentMode: "CASH", receiptLedgerId: "", amount: "", referenceNumber: "" },
+      { paymentMode: "UPI", receiptLedgerId: "", amount: "", referenceNumber: "" },
+    ]);
     setSavedResult(null);
     setShowReceiptModal(false);
     scannerInputRef.current?.focus();
@@ -708,6 +765,29 @@ export default function QuickBill() {
       return;
     }
 
+    const validSplitLegs =
+      paymentMode === "SPLIT"
+        ? splitPayments
+            .map((leg) => ({
+              paymentMode: leg.paymentMode,
+              receiptLedgerId: leg.receiptLedgerId || undefined,
+              amount: roundTo(Number(leg.amount) || 0, 2),
+              ...(leg.referenceNumber?.trim() ? { referenceNumber: leg.referenceNumber.trim() } : {}),
+            }))
+            .filter((leg) => leg.amount > 0)
+        : [];
+
+    if (paymentMode === "SPLIT" && validSplitLegs.length === 0) {
+      toast.error("Enter at least one payment amount in Split mode");
+      return;
+    }
+
+    const splitSum = validSplitLegs.reduce((s, l) => s + l.amount, 0);
+    if (paymentMode === "SPLIT" && splitSum > totals.grandTotal + 0.01) {
+      toast.error(`Split payment total (${fmtCurrency(splitSum)}) exceeds bill total`);
+      return;
+    }
+
     const today = getTodayDate();
     const payload = {
       ...(customerMode === "SAVED"
@@ -728,9 +808,14 @@ export default function QuickBill() {
       paymentTerms: "Due on Receipt",
       taxMode,
       updateStock,
+      ...(warehouseId ? { warehouseId } : {}),
       paymentMode,
-      ...(receiptLedgerId && paymentMode !== "CREDIT" ? { receiptLedgerId } : {}),
-      ...(referenceNumber.trim() ? { referenceNumber: referenceNumber.trim() } : {}),
+      ...(paymentMode === "SPLIT"
+        ? { payments: validSplitLegs }
+        : {
+            ...(receiptLedgerId && paymentMode !== "CREDIT" ? { receiptLedgerId } : {}),
+            ...(referenceNumber.trim() ? { referenceNumber: referenceNumber.trim() } : {}),
+          }),
       requestId: makeRequestUuid(),
       items: validItems.map((it) => ({
         productId: it.productId,
@@ -914,6 +999,33 @@ export default function QuickBill() {
           <button
             type="button"
             className="pos-btn-icon-subtle"
+            onClick={async () => {
+              setShowShiftModal(true);
+              try {
+                setShiftLoading(true);
+                const [curRes, listRes] = await Promise.allSettled([
+                  salesInvoiceApi.getCurrentShift(),
+                  salesInvoiceApi.getShifts({ limit: 5 }),
+                ]);
+                if (curRes.status === "fulfilled" && curRes.value?.data) {
+                  setShiftData(curRes.value.data);
+                }
+                if (listRes.status === "fulfilled" && listRes.value?.data?.data) {
+                  setShiftHistory(listRes.value.data.data);
+                }
+              } finally {
+                setShiftLoading(false);
+              }
+            }}
+            title="Open Counter Shift & Daily Z-Report"
+          >
+            <Wallet size={14} />
+            <span>Shift / Z-Report</span>
+          </button>
+
+          <button
+            type="button"
+            className="pos-btn-icon-subtle"
             onClick={() => navigate(routes.sales?.pos || "/sales/pos")}
           >
             <ShoppingCart size={14} />
@@ -966,16 +1078,6 @@ export default function QuickBill() {
               <button
                 type="button"
                 className="pos-btn-icon-subtle qb-camera-btn"
-                style={{
-                  height: 42,
-                  padding: "0 12px",
-                  gap: 6,
-                  background: "#eff6ff",
-                  color: "var(--primary-color, #2563eb)",
-                  borderColor: "#bfdbfe",
-                  fontWeight: 600,
-                  whiteSpace: "nowrap",
-                }}
                 onClick={() => setCameraModalOpen(true)}
               >
                 <Camera size={16} />
@@ -1487,14 +1589,32 @@ export default function QuickBill() {
                 ))}
               </div>
 
-              <label className="qb-save-check">
-                <input
-                  type="checkbox"
-                  checked={updateStock}
-                  onChange={(e) => setUpdateStock(e.target.checked)}
-                />
-                <span>Deduct Stock</span>
-              </label>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                {warehouses.length > 0 && updateStock && (
+                  <select
+                    className="qb-warehouse-select"
+                    value={warehouseId}
+                    onChange={(e) => setWarehouseId(e.target.value)}
+                    title="Warehouse for stock deduction"
+                  >
+                    <option value="">Default Warehouse</option>
+                    {warehouses.map((w) => (
+                      <option key={w._id} value={w._id}>
+                        {w.name} ({w.code})
+                      </option>
+                    ))}
+                  </select>
+                )}
+
+                <label className="qb-save-check">
+                  <input
+                    type="checkbox"
+                    checked={updateStock}
+                    onChange={(e) => setUpdateStock(e.target.checked)}
+                  />
+                  <span>Deduct Stock</span>
+                </label>
+              </div>
             </div>
 
             <div className="pos-summary-table qb-summary-table">
@@ -1502,6 +1622,28 @@ export default function QuickBill() {
                 <span>
                   Items: {cartItems.length} (Qty: {totals.totalQty})
                 </span>
+                <label className="qb-bill-disc-wrap">
+                  <span>Bill Disc%:</span>
+                  <input
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="0.5"
+                    placeholder="0"
+                    value={billDiscountPercent}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setBillDiscountPercent(val);
+                      const pct = Math.min(100, Math.max(0, Number(val) || 0));
+                      setCartItems((prev) =>
+                        prev.map((item) => {
+                          const next = { ...item, discountPercent: pct };
+                          return { ...next, ...computeLineTotals(next, taxMode) };
+                        })
+                      );
+                    }}
+                  />
+                </label>
                 <span>Taxable: {fmtCurrency(totals.subtotal)}</span>
               </div>
               <div className="pos-summary-row">
@@ -1517,7 +1659,7 @@ export default function QuickBill() {
             </div>
 
             {/* Payment Mode */}
-            <div className="pos-payment-mode-tabs">
+            <div className="pos-payment-mode-tabs qb-payment-mode-tabs">
               <button
                 type="button"
                 className={`pos-pay-tab ${paymentMode === "CASH" ? "active" : ""}`}
@@ -1541,6 +1683,13 @@ export default function QuickBill() {
               </button>
               <button
                 type="button"
+                className={`pos-pay-tab ${paymentMode === "SPLIT" ? "active" : ""}`}
+                onClick={() => setPaymentMode("SPLIT")}
+              >
+                <Split size={15} /> Split
+              </button>
+              <button
+                type="button"
                 className={`pos-pay-tab ${paymentMode === "CREDIT" ? "active" : ""}`}
                 onClick={() => setPaymentMode("CREDIT")}
               >
@@ -1548,7 +1697,118 @@ export default function QuickBill() {
               </button>
             </div>
 
-            {paymentMode !== "CREDIT" && (
+            {paymentMode === "SPLIT" && (
+              <div className="qb-split-box">
+                {splitPayments.map((leg, i) => {
+                  const legLedgers = receiptLedgers.filter(
+                    (l) => l.type === (leg.paymentMode === "CASH" ? "CASH" : "BANK")
+                  );
+                  return (
+                    <div key={i} className="qb-split-row">
+                      <select
+                        value={leg.paymentMode}
+                        onChange={(e) => {
+                          const mode = e.target.value;
+                          setSplitPayments((prev) =>
+                            prev.map((row, idx) =>
+                              idx === i ? { ...row, paymentMode: mode, receiptLedgerId: "" } : row
+                            )
+                          );
+                        }}
+                      >
+                        <option value="CASH">Cash</option>
+                        <option value="UPI">UPI</option>
+                        <option value="CARD">Card</option>
+                        <option value="BANK_TRANSFER">Bank</option>
+                      </select>
+
+                      <select
+                        value={leg.receiptLedgerId || legLedgers[0]?._id || ""}
+                        onChange={(e) =>
+                          setSplitPayments((prev) =>
+                            prev.map((row, idx) =>
+                              idx === i ? { ...row, receiptLedgerId: e.target.value } : row
+                            )
+                          )
+                        }
+                      >
+                        {legLedgers.length === 0 ? (
+                          <option value="">No {leg.paymentMode === "CASH" ? "Cash" : "Bank"} ledger</option>
+                        ) : (
+                          legLedgers.map((l) => (
+                            <option key={l._id} value={l._id}>
+                              {l.name}
+                            </option>
+                          ))
+                        )}
+                      </select>
+
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        placeholder="Amount ₹"
+                        value={leg.amount}
+                        onChange={(e) =>
+                          setSplitPayments((prev) =>
+                            prev.map((row, idx) =>
+                              idx === i ? { ...row, amount: e.target.value } : row
+                            )
+                          )
+                        }
+                      />
+
+                      <button
+                        type="button"
+                        className="pos-btn-del-item"
+                        disabled={splitPayments.length <= 1}
+                        onClick={() =>
+                          setSplitPayments((prev) => prev.filter((_, idx) => idx !== i))
+                        }
+                        title="Remove leg"
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
+                  );
+                })}
+
+                <div className="qb-split-footer">
+                  <button
+                    type="button"
+                    className="pos-cash-pill"
+                    onClick={() =>
+                      setSplitPayments((prev) => [
+                        ...prev,
+                        { paymentMode: "UPI", receiptLedgerId: "", amount: "", referenceNumber: "" },
+                      ])
+                    }
+                  >
+                    + Add Mode
+                  </button>
+                  <span>
+                    Paid:{" "}
+                    <strong>
+                      {fmtCurrency(
+                        splitPayments.reduce((s, l) => s + (Number(l.amount) || 0), 0)
+                      )}
+                    </strong>{" "}
+                    / Balance:{" "}
+                    <strong>
+                      {fmtCurrency(
+                        Math.max(
+                          0,
+                          totals.grandTotal -
+                            splitPayments.reduce((s, l) => s + (Number(l.amount) || 0), 0)
+                        )
+                      )}
+                    </strong>
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {paymentMode !== "CREDIT" && paymentMode !== "SPLIT" && (
               <div className="qb-ledger-row">
                 {eligibleLedgers.length > 0 ? (
                   <select
@@ -1863,6 +2123,200 @@ export default function QuickBill() {
               >
                 <Plus size={16} /> Next Customer
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Counter Shift & Daily Z-Report */}
+      {showShiftModal && (
+        <div className="pos-modal-overlay" onClick={() => setShowShiftModal(false)}>
+          <div
+            className="pos-modal-card pos-held-modal"
+            style={{ maxWidth: 520 }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="pos-modal-header">
+              <h3>
+                <Wallet size={18} className="text-primary" />
+                <span>Counter Shift & Daily Z-Report</span>
+              </h3>
+              <button
+                type="button"
+                className="pos-modal-close"
+                onClick={() => setShowShiftModal(false)}
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="pos-receipt-scroll" style={{ background: "#ffffff" }}>
+              {shiftLoading ? (
+                <p style={{ textAlign: "center", color: "#64748b", padding: 20 }}>
+                  Loading shift & daily summary...
+                </p>
+              ) : (
+                <>
+                  <h4 style={{ margin: "0 0 8px", fontSize: "0.86rem", color: "#0f172a" }}>
+                    Today&apos;s Quick Bill Summary (Z-Report)
+                  </h4>
+                  <div className="qb-shift-grid">
+                    <div className="qb-shift-stat">
+                      <span>Bills / Gross Sales</span>
+                      <strong>
+                        {shiftData.todaySummary?.totalBills || 0} bills ·{" "}
+                        {formatPaise(shiftData.todaySummary?.grossSalesPaise || 0)}
+                      </strong>
+                    </div>
+                    <div className="qb-shift-stat">
+                      <span>Cash Collected</span>
+                      <strong>{formatPaise(shiftData.todaySummary?.cashPaise || 0)}</strong>
+                    </div>
+                    <div className="qb-shift-stat">
+                      <span>UPI / Card / Bank</span>
+                      <strong>
+                        {formatPaise(
+                          (shiftData.todaySummary?.upiPaise || 0) +
+                            (shiftData.todaySummary?.cardPaise || 0) +
+                            (shiftData.todaySummary?.bankTransferPaise || 0)
+                        )}
+                      </strong>
+                    </div>
+                    <div className="qb-shift-stat">
+                      <span>Credit / Pending Due</span>
+                      <strong>
+                        {formatPaise(shiftData.todaySummary?.creditOutstandingPaise || 0)}
+                      </strong>
+                    </div>
+                  </div>
+
+                  {shiftData.activeShift ? (
+                    <div className="qb-split-box" style={{ marginBottom: 12 }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.82rem", fontWeight: 700 }}>
+                        <span>Active Shift: {shiftData.activeShift.shiftNumber}</span>
+                        <span style={{ color: "#15803d" }}>
+                          Expected Drawer: {formatPaise(shiftData.liveSummary?.expectedCashPaise || 0)}
+                        </span>
+                      </div>
+                      <div style={{ fontSize: "0.75rem", color: "#64748b" }}>
+                        Opening Float: {formatPaise(shiftData.activeShift.openingCashPaise)} · Cash Sales:{" "}
+                        {formatPaise(shiftData.liveSummary?.cashPaise || 0)}
+                      </div>
+                      <div style={{ display: "flex", gap: 8, marginTop: 6, flexWrap: "wrap" }}>
+                        <input
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          className="qb-ref-input"
+                          placeholder="Counted Cash in Drawer (₹)"
+                          value={closingCashInput}
+                          onChange={(e) => setClosingCashInput(e.target.value)}
+                        />
+                        <button
+                          type="button"
+                          className="pos-btn-new-sale"
+                          style={{ flex: "0 0 auto", background: "#dc2626" }}
+                          onClick={async () => {
+                            try {
+                              await salesInvoiceApi.closeShift({
+                                shiftId: shiftData.activeShift._id,
+                                closingDeclaredCash: Number(closingCashInput || 0),
+                                notes: shiftNotes,
+                              });
+                              toast.success("Counter shift closed!");
+                              setClosingCashInput("");
+                              const [curRes, listRes] = await Promise.all([
+                                salesInvoiceApi.getCurrentShift(),
+                                salesInvoiceApi.getShifts({ limit: 5 }),
+                              ]);
+                              setShiftData(curRes.data);
+                              setShiftHistory(listRes.data?.data || []);
+                            } catch (err) {
+                              toast.error(err?.response?.data?.message || "Failed to close shift");
+                            }
+                          }}
+                        >
+                          Close Shift
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="qb-split-box" style={{ marginBottom: 12 }}>
+                      <div style={{ fontSize: "0.82rem", fontWeight: 700, color: "#0f172a" }}>
+                        Open New Counter Shift
+                      </div>
+                      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                        <input
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          className="qb-ref-input"
+                          placeholder="Opening Cash Float (₹)"
+                          value={openingCashInput}
+                          onChange={(e) => setOpeningCashInput(e.target.value)}
+                        />
+                        <input
+                          type="text"
+                          className="qb-ref-input"
+                          placeholder="Shift note (optional)"
+                          value={shiftNotes}
+                          onChange={(e) => setShiftNotes(e.target.value)}
+                        />
+                        <button
+                          type="button"
+                          className="pos-btn-new-sale"
+                          style={{ flex: "0 0 auto" }}
+                          onClick={async () => {
+                            try {
+                              await salesInvoiceApi.openShift({
+                                openingCash: Number(openingCashInput || 0),
+                                warehouseId: warehouseId || undefined,
+                                notes: shiftNotes,
+                              });
+                              toast.success("Counter shift opened!");
+                              const [curRes, listRes] = await Promise.all([
+                                salesInvoiceApi.getCurrentShift(),
+                                salesInvoiceApi.getShifts({ limit: 5 }),
+                              ]);
+                              setShiftData(curRes.data);
+                              setShiftHistory(listRes.data?.data || []);
+                            } catch (err) {
+                              toast.error(err?.response?.data?.message || "Failed to open shift");
+                            }
+                          }}
+                        >
+                          Open Shift
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {shiftHistory.length > 0 && (
+                    <div>
+                      <h4 style={{ margin: "0 0 6px", fontSize: "0.8rem", color: "#475569" }}>
+                        Recent Shifts
+                      </h4>
+                      {shiftHistory.map((s) => (
+                        <div key={s._id} className="pos-held-item-row" style={{ padding: "8px 10px" }}>
+                          <div className="pos-held-meta-left">
+                            <span className="pos-held-customer">
+                              {s.shiftNumber} · {s.status}
+                            </span>
+                            <span className="pos-held-time">
+                              Bills: {s.summary?.totalBills || 0} · Sales:{" "}
+                              {formatPaise(s.summary?.grossSalesPaise || 0)} · Variance:{" "}
+                              {formatPaise(s.variancePaise || 0)}
+                            </span>
+                          </div>
+                          <span style={{ fontSize: "0.72rem", color: "#64748b" }}>
+                            {new Date(s.openedAt).toLocaleDateString("en-IN")}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </>
+              )}
             </div>
           </div>
         </div>

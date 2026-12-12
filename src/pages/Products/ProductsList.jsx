@@ -642,6 +642,24 @@ function ProductsList() {
         sortable: true,
       },
       {
+        key: "mrp",
+        label: "MRP",
+        type: "currency",
+        visible: false,
+      },
+      {
+        key: "batchNumber",
+        label: "Batch No",
+        visible: false,
+      },
+      {
+        key: "expiryDate",
+        label: "Expiry Date",
+        visible: false,
+        render: (value) =>
+          value ? new Date(value).toLocaleDateString("en-IN") : <span className="dl-muted-value">—</span>,
+      },
+      {
         key: "currentStock",
         label: "Stock",
         type: "number",

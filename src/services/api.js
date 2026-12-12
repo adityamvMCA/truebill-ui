@@ -30,6 +30,14 @@ import productFormApi from "./modules/productFormApi";
 import barcodeApi from "./modules/barcodeApi";
 import transporterApi from "./modules/transporterApi";
 import developerEmailApi from "./modules/developerEmailApi";
+import {
+  priceListApi,
+  budgetApi,
+  chequeApi,
+  paymentReminderApi,
+  fixedAssetApi,
+  yearClosingApi,
+} from "./modules/enterpriseApi";
 
 export const api = {
   auth: authApi,
@@ -64,6 +72,12 @@ export const api = {
   productForm: productFormApi,
   barcode: barcodeApi,
   developerEmail: developerEmailApi,
+  priceLists: priceListApi,
+  budgets: budgetApi,
+  cheques: chequeApi,
+  paymentReminders: paymentReminderApi,
+  fixedAssets: fixedAssetApi,
+  yearClosing: yearClosingApi,
 };
 
 export default api;

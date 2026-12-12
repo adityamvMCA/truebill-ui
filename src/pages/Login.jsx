@@ -35,6 +35,16 @@ function Login() {
   const [verifyingOtp, setVerifyingOtp] = useState(false);
   const [resendCountdown, setResendCountdown] = useState(0);
 
+  // Forgot Password State
+  const [resetIdentifier, setResetIdentifier] = useState("");
+  const [resetStep, setResetStep] = useState("request"); // "request" | "confirm"
+  const [resetOtp, setResetOtp] = useState("");
+  const [resetNewPassword, setResetNewPassword] = useState("");
+  const [resetConfirmPassword, setResetConfirmPassword] = useState("");
+  const [resetUserId, setResetUserId] = useState(null);
+  const [resetDeliveryInfo, setResetDeliveryInfo] = useState("");
+  const [resetBusy, setResetBusy] = useState(false);
+
   // Biometric Modal State
   const [showBiometricModal, setShowBiometricModal] = useState(false);
   const [pendingLogin, setPendingLogin] = useState(false);
@@ -327,13 +337,16 @@ function Login() {
           <TruebillBadgeSvg size={92} className="login-logo-badge" />
         </div>
 
-        <h1>Welcome back</h1>
+        <h1>{loginMode === "forgot" ? "Reset password" : "Welcome back"}</h1>
 
         <p className="login-subtitle">
-          Sign in to continue to TrustIQ ERP
+          {loginMode === "forgot"
+            ? "Recover access using your registered email or WhatsApp mobile"
+            : "Sign in to continue to TrustIQ ERP"}
         </p>
 
         {/* Method Switcher Tabs */}
+        {loginMode !== "forgot" && (
         <div className="login-method-tabs" role="tablist">
           <button
             type="button"
@@ -356,6 +369,7 @@ function Login() {
             WhatsApp OTP
           </button>
         </div>
+        )}
 
         {/* Password Login Form */}
         {loginMode === "password" && (
@@ -458,9 +472,16 @@ function Login() {
               <button
                 type="button"
                 className="forgot-button"
-                onClick={() =>
-                  toast("Forgot password feature coming soon")
-                }
+                onClick={() => {
+                  setResetIdentifier(email || "");
+                  setResetStep("request");
+                  setResetOtp("");
+                  setResetNewPassword("");
+                  setResetConfirmPassword("");
+                  setResetUserId(null);
+                  setResetDeliveryInfo("");
+                  setLoginMode("forgot");
+                }}
                 disabled={loading}
               >
                 Forgot password?
@@ -601,6 +622,163 @@ function Login() {
                 </div>
               </form>
             )}
+          </div>
+        )}
+
+        {/* Forgot Password Flow */}
+        {loginMode === "forgot" && (
+          <div>
+            {resetStep === "request" ? (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const id = resetIdentifier.trim();
+                  if (!id) {
+                    toast.error("Enter your email, username, or mobile number");
+                    return;
+                  }
+                  try {
+                    setResetBusy(true);
+                    const res = await api.auth.sendForgotPasswordOtp({ identifier: id });
+                    const d = res?.data || {};
+                    setResetUserId(d.userId || null);
+                    const targets = [d.maskedEmail, d.maskedPhone].filter(Boolean).join(" / ");
+                    setResetDeliveryInfo(targets || "your registered contact");
+                    setResendCountdown(Number(d.cooldownSeconds) || 30);
+                    setResetStep("confirm");
+                    toast.success("Verification code sent!");
+                  } catch (err) {
+                    toast.error(err?.response?.data?.message || err?.message || "Failed to send reset code");
+                  } finally {
+                    setResetBusy(false);
+                  }
+                }}
+              >
+                <div className="form-group">
+                  <label>Email, Username, or Registered Mobile</label>
+                  <input
+                    type="text"
+                    placeholder="admin@example.com or 9876543210"
+                    value={resetIdentifier}
+                    onChange={(e) => setResetIdentifier(e.target.value)}
+                    required
+                    autoFocus
+                    disabled={resetBusy}
+                  />
+                </div>
+
+                <button
+                  className="login-button"
+                  type="submit"
+                  disabled={resetBusy || !resetIdentifier.trim()}
+                >
+                  {resetBusy ? "Sending code..." : "Send Reset OTP"}
+                </button>
+              </form>
+            ) : (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (resetNewPassword.length < 6) {
+                    toast.error("Password must be at least 6 characters");
+                    return;
+                  }
+                  if (resetNewPassword !== resetConfirmPassword) {
+                    toast.error("Passwords do not match");
+                    return;
+                  }
+                  try {
+                    setResetBusy(true);
+                    await api.auth.resetPassword({
+                      identifier: resetIdentifier.trim(),
+                      userId: resetUserId,
+                      otp: resetOtp.trim(),
+                      newPassword: resetNewPassword,
+                    });
+                    toast.success("Password updated! Sign in with your new password.");
+                    setEmail(resetIdentifier.trim().includes("@") ? resetIdentifier.trim() : email);
+                    setPassword("");
+                    setLoginMode("password");
+                  } catch (err) {
+                    toast.error(err?.response?.data?.message || err?.message || "Failed to reset password");
+                  } finally {
+                    setResetBusy(false);
+                  }
+                }}
+              >
+                <div className="login-otp-info">
+                  <span>
+                    Code sent to <strong>{resetDeliveryInfo}</strong>
+                  </span>
+                  <button
+                    type="button"
+                    className="change-btn"
+                    onClick={() => setResetStep("request")}
+                  >
+                    Change
+                  </button>
+                </div>
+
+                <div className="form-group">
+                  <label>Verification OTP</label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={6}
+                    placeholder="Enter 6-digit OTP"
+                    value={resetOtp}
+                    onChange={(e) => setResetOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                    required
+                    autoFocus
+                    disabled={resetBusy}
+                  />
+                </div>
+
+                <div className="form-group">
+                  <label>New Password</label>
+                  <input
+                    type="password"
+                    placeholder="At least 6 characters"
+                    value={resetNewPassword}
+                    onChange={(e) => setResetNewPassword(e.target.value)}
+                    required
+                    minLength={6}
+                    disabled={resetBusy}
+                  />
+                </div>
+
+                <div className="form-group">
+                  <label>Confirm Password</label>
+                  <input
+                    type="password"
+                    placeholder="Re-enter new password"
+                    value={resetConfirmPassword}
+                    onChange={(e) => setResetConfirmPassword(e.target.value)}
+                    required
+                    minLength={6}
+                    disabled={resetBusy}
+                  />
+                </div>
+
+                <button
+                  className="login-button"
+                  type="submit"
+                  disabled={resetBusy || resetOtp.length < 4}
+                >
+                  {resetBusy ? "Updating password..." : "Update Password"}
+                </button>
+              </form>
+            )}
+
+            <div style={{ textAlign: "center", marginTop: "14px" }}>
+              <button
+                type="button"
+                className="forgot-button"
+                onClick={() => setLoginMode("password")}
+              >
+                ← Back to Sign In
+              </button>
+            </div>
           </div>
         )}
 

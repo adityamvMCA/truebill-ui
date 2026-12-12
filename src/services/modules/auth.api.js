@@ -10,6 +10,12 @@ const authApi = {
   verifyOtp: (data) =>
     apiClient.post("/auth/otp/verify", data),
 
+  sendForgotPasswordOtp: (data) =>
+    apiClient.post("/auth/forgot-password/send-otp", data),
+
+  resetPassword: (data) =>
+    apiClient.post("/auth/forgot-password/reset", data),
+
   me: () =>
     apiClient.get("/auth/me"),
 };

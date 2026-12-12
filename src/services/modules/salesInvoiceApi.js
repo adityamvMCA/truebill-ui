@@ -103,6 +103,58 @@ const salesInvoiceApi = {
     return apiClient.post(`${BASE_PATH}/quick-bill`, payload);
   },
 
+  getCurrentShift() {
+    return apiClient.get(`${BASE_PATH}/shifts/current`);
+  },
+
+  getShifts(params = {}) {
+    return apiClient.get(`${BASE_PATH}/shifts`, { params });
+  },
+
+  openShift(payload = {}) {
+    return apiClient.post(`${BASE_PATH}/shifts/open`, payload);
+  },
+
+  closeShift(payload = {}) {
+    return apiClient.post(`${BASE_PATH}/shifts/close`, payload);
+  },
+
+  exportEInvoiceJson(invoiceNumber) {
+    return apiClient.get(`${getInvoicePath(invoiceNumber)}/e-invoice/export`);
+  },
+
+  recordEInvoice(invoiceNumber, payload) {
+    return apiClient.post(`${getInvoicePath(invoiceNumber)}/e-invoice/record`, payload);
+  },
+
+  cancelEInvoice(invoiceNumber, payload) {
+    return apiClient.post(`${getInvoicePath(invoiceNumber)}/e-invoice/cancel`, payload);
+  },
+
+  getRecurring(params = {}) {
+    return apiClient.get(`${BASE_PATH}/recurring`, { params });
+  },
+
+  createRecurring(payload) {
+    return apiClient.post(`${BASE_PATH}/recurring`, payload);
+  },
+
+  toggleRecurringStatus(id, status) {
+    return apiClient.patch(`${BASE_PATH}/recurring/${encodeURIComponent(id)}/status`, { status });
+  },
+
+  generateRecurringNow(id) {
+    return apiClient.post(`${BASE_PATH}/recurring/${encodeURIComponent(id)}/generate`);
+  },
+
+  runDueRecurring() {
+    return apiClient.post(`${BASE_PATH}/recurring/run-due`);
+  },
+
+  deleteRecurring(id) {
+    return apiClient.delete(`${BASE_PATH}/recurring/${encodeURIComponent(id)}`);
+  },
+
   /* ==========================================
      CREATE FROM SALES ORDER
 

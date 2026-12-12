@@ -24,6 +24,7 @@ const QUICK_PAGES = [
   { title: "Sales Invoices", subtitle: "Sales · Billing & Invoices", route: routes.sales.invoices, keywords: "sales invoice bill" },
   { title: "Create Sales Invoice", subtitle: "Sales · New Invoice", route: routes.sales.createInvoice, keywords: "new invoice bill" },
   { title: "Quick Bill", subtitle: "Sales · Walk-in / Outside Customer Bill", route: routes.sales.quickBill, keywords: "quick bill walkin retail counter dmart mobile" },
+  { title: "Recurring Invoices", subtitle: "Sales · Automated Repeat Billing", route: routes.sales.recurringInvoices, keywords: "recurring subscription retainer repeat invoice" },
   { title: "POS Billing", subtitle: "Sales · Counter POS", route: routes.sales.pos, keywords: "pos point of sale counter" },
   { title: "Sales Quotations", subtitle: "Sales · Estimates", route: routes.sales.quotations, keywords: "quote estimate" },
   { title: "Sales Orders", subtitle: "Sales · Orders", route: routes.sales.orders, keywords: "so order" },

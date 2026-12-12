@@ -1548,6 +1548,9 @@ const INITIAL_FORM_DATA = {
   gstRate: "18",
   salePrice: "0",
   purchasePrice: "0",
+  mrp: "",
+  batchNumber: "",
+  expiryDate: "",
   trackInventory: true,
   openingStock: "0",
   openingStockRate: "0",
@@ -2090,6 +2093,7 @@ const ProductModal = ({
 
     let salePrice;
     let purchasePrice;
+    let mrp = null;
 
     try {
       salePrice = numericValue(
@@ -2105,6 +2109,10 @@ const ProductModal = ({
         1000000000,
         100,
       );
+
+      if (String(formData.mrp ?? "").trim() !== "") {
+        mrp = numericValue(formData.mrp, "MRP", 1000000000, 100);
+      }
     } catch (validationError) {
       fail("pricing", validationError.message);
     }
@@ -2181,6 +2189,9 @@ const ProductModal = ({
       gstRate,
       salePrice,
       purchasePrice,
+      mrp,
+      batchNumber: formData.batchNumber.trim() || null,
+      expiryDate: formData.expiryDate || null,
       trackInventory: inventoryEnabled,
       openingStock,
       openingStockRate,
@@ -2377,6 +2388,19 @@ const ProductModal = ({
             updateField("purchasePrice", event.target.value)
           }
         />
+
+        <Input
+          label="MRP (₹)"
+          name="mrp"
+          type="number"
+          inputMode="decimal"
+          min="0"
+          max="1000000000"
+          step="0.01"
+          placeholder="Optional MRP"
+          value={formData.mrp}
+          onChange={(event) => updateField("mrp", event.target.value)}
+        />
       </div>
     </>
   );
@@ -2454,6 +2478,28 @@ const ProductModal = ({
                   value={formData.reorderLevel}
                   onChange={(event) =>
                     updateField("reorderLevel", event.target.value)
+                  }
+                />
+
+                <Input
+                  label="Batch Number"
+                  name="batchNumber"
+                  type="text"
+                  maxLength={80}
+                  placeholder="Optional batch / lot no."
+                  value={formData.batchNumber}
+                  onChange={(event) =>
+                    updateField("batchNumber", event.target.value)
+                  }
+                />
+
+                <Input
+                  label="Expiry Date"
+                  name="expiryDate"
+                  type="date"
+                  value={formData.expiryDate}
+                  onChange={(event) =>
+                    updateField("expiryDate", event.target.value)
                   }
                 />
 
