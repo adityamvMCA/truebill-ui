@@ -44,3 +44,9 @@ firebase-service-account.json
 *firebase*adminsdk*.json
 *service*account*.json
 truebill-*-firebase-adminsdk-*.json
+
+node_modules
+dist
+build
+.git
+.env
