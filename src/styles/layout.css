@@ -294,6 +294,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 16px;
 
   padding: 0 22px;
 
@@ -308,12 +309,13 @@
 ===================================================== */
 
 .header-left {
+  flex: 1 1 auto;
   min-width: 0;
 
   display: flex;
   align-items: center;
 
-  gap: 22px;
+  gap: 16px;
 }
 
 .menu-button {
@@ -347,7 +349,9 @@
 ===================================================== */
 
 .search-box {
-  width: 505px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
   height: 40px;
 
   display: flex;
@@ -388,6 +392,8 @@
 
 .global-search {
   position: relative;
+  flex: 1 1 auto;
+  max-width: 460px;
   min-width: 0;
 }
 
@@ -565,7 +571,8 @@
 .company-selector {
   height: 40px;
 
-  min-width: 200px;
+  min-width: 0;
+  max-width: 260px;
 
   display: flex;
   align-items: center;
@@ -589,6 +596,9 @@
 
 .company-selector span {
   flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 
   text-align: left;
 
@@ -1304,12 +1314,12 @@
     margin-left: 72px;
   }
 
-  .search-box {
-    width: 320px;
+  .global-search {
+    max-width: 320px;
   }
 
   .company-selector {
-    min-width: 160px;
+    max-width: 200px;
   }
 
   .user-info {
