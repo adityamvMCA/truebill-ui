@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import Button from "./Form/Button";
+import { downloadAndroidApk } from "../../services/appVersionService";
 
 const AppUpdateModal = ({ updateInfo }) => {
   const [reloading, setReloading] = useState(false);
@@ -33,7 +34,7 @@ const AppUpdateModal = ({ updateInfo }) => {
       return;
     }
 
-    window.open(updateInfo.downloadUrl, "_blank");
+    await downloadAndroidApk(updateInfo.downloadUrl);
   };
 
   return (

@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
+import { App } from "@capacitor/app";
+import { Capacitor } from "@capacitor/core";
 import { checkAppVersion } from "../services/appVersionService";
 import { compareVersions } from "../utils/versionUtils";
 
@@ -55,10 +57,22 @@ export const useAppVersionCheck = () => {
     window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", onVisibility);
 
+    let appStateHandle = null;
+    if (Capacitor.isNativePlatform()) {
+      App.addListener("appStateChange", ({ isActive }) => {
+        if (isActive) runCheck();
+      })
+        .then((handle) => {
+          appStateHandle = handle;
+        })
+        .catch(() => {});
+    }
+
     return () => {
       clearInterval(interval);
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onVisibility);
+      appStateHandle?.remove?.();
     };
   }, [runCheck]);
 

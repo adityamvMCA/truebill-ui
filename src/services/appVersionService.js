@@ -1,5 +1,6 @@
 /* global __TRUEBILL_BUILD_INFO__ */
 import { App } from "@capacitor/app";
+import { Browser } from "@capacitor/browser";
 import { Capacitor } from "@capacitor/core";
 
 const getApiOrigin = () => {
@@ -52,9 +53,16 @@ export const fetchLatestAndroidRelease = async () => {
 
 export const downloadAndroidApk = async (preloadedUrl = "") => {
   const url = preloadedUrl || (await fetchLatestAndroidRelease()).downloadUrl;
-  if (url) {
-    window.open(url, "_blank", "noopener,noreferrer");
+  if (!url) return "";
+  if (Capacitor.isNativePlatform()) {
+    try {
+      await Browser.open({ url });
+      return url;
+    } catch {
+      // fall back to window.open if Browser plugin fails
+    }
   }
+  window.open(url, "_blank", "noopener,noreferrer");
   return url;
 };
 
