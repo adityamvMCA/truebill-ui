@@ -6,13 +6,13 @@ RUN npm ci
 
 COPY . .
 
-ARG VITE_API_BASE_URL=""
-ARG VITE_BACKEND_ORIGIN=""
-ARG VITE_API_URL=""
+ARG VITE_API_BASE_URL="https://truebillapi.trustiqtech.com/api"
+ARG VITE_BACKEND_ORIGIN="https://truebillapi.trustiqtech.com/api"
+ARG VITE_API_URL="https://truebillapi.trustiqtech.com"
 
-RUN if [ -n "$VITE_API_BASE_URL" ]; then export VITE_API_BASE_URL="$VITE_API_BASE_URL"; fi \
- && if [ -n "$VITE_BACKEND_ORIGIN" ]; then export VITE_BACKEND_ORIGIN="$VITE_BACKEND_ORIGIN"; fi \
- && if [ -n "$VITE_API_URL" ]; then export VITE_API_URL="$VITE_API_URL"; fi \
+RUN export VITE_API_BASE_URL="${VITE_API_BASE_URL:-https://truebillapi.trustiqtech.com/api}" \
+ && export VITE_BACKEND_ORIGIN="${VITE_BACKEND_ORIGIN:-https://truebillapi.trustiqtech.com/api}" \
+ && export VITE_API_URL="${VITE_API_URL:-https://truebillapi.trustiqtech.com}" \
  && npm run build
 
 FROM nginx:alpine

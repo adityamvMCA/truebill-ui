@@ -79,7 +79,10 @@ const getLocalSelectedTemplate = (printKind) => {
 };
 
 /* e.g. http://localhost:5001 or https://truebillapi.trustiqtech.com */
-const RAW_ORIGIN = import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_BACKEND_ORIGIN || "";
+const RAW_ORIGIN =
+  import.meta.env.VITE_API_BASE_URL ||
+  import.meta.env.VITE_BACKEND_ORIGIN ||
+  (import.meta.env.PROD ? "https://truebillapi.trustiqtech.com/api" : "");
 const ORIGIN = RAW_ORIGIN.replace(/\/api\/?$/, "").replace(/\/$/, "");
 
 const fail = (message) => {

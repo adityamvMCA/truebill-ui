@@ -1,7 +1,11 @@
 import { io } from "socket.io-client";
 
 const apiOrigin = () => {
-  const base = import.meta.env.VITE_API_URL || window.location.origin;
+  const base =
+    import.meta.env.VITE_API_URL ||
+    import.meta.env.VITE_BACKEND_ORIGIN ||
+    import.meta.env.VITE_API_BASE_URL ||
+    (import.meta.env.PROD ? "https://truebillapi.trustiqtech.com" : window.location.origin);
   try { return new URL(base, window.location.origin).origin; } catch { return window.location.origin; }
 };
 

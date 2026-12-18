@@ -1,7 +1,9 @@
 import axios from "axios";
 import apiClient from "../apiClient";
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "/api";
+const API_BASE_URL =
+  import.meta.env.VITE_API_BASE_URL ||
+  (import.meta.env.PROD ? "https://truebillapi.trustiqtech.com/api" : "/api");
 
 // Driver-specific client with separate driver token
 const driverClient = axios.create({
