@@ -61,6 +61,7 @@ jobs:
         env:
           VITE_API_BASE_URL: ${{ secrets.VITE_API_BASE_URL || 'https://truebillapi.trustiqtech.com/api' }}
           VITE_BACKEND_ORIGIN: ${{ secrets.VITE_BACKEND_ORIGIN || 'https://truebillapi.trustiqtech.com/api' }}
+          VITE_API_URL: ${{ secrets.VITE_API_URL || 'https://truebillapi.trustiqtech.com' }}
         run: npm run build
 
       - name: Sync Capacitor Android
@@ -88,10 +89,11 @@ jobs:
 
       - name: Publish APK & notify users on Dokploy Backend
         if: ${{ secrets.INTERNAL_NOTIFICATION_SECRET != '' }}
+        env:
+          API_ORIGIN: ${{ secrets.PUBLIC_API_ORIGIN || 'https://truebillapi.trustiqtech.com' }}
+          RELEASE_NOTES: ${{ github.event.inputs.releaseNotes || github.event.head_commit.message }}
+          MANDATORY: ${{ github.event.inputs.updateRequired || 'false' }}
         run: |
-          API_ORIGIN="${{ secrets.PUBLIC_API_ORIGIN || 'https://truebillapi.trustiqtech.com' }}"
-          NOTES="${{ github.event.inputs.releaseNotes || github.event.head_commit.message }}"
-          MANDATORY="${{ github.event.inputs.updateRequired || 'false' }}"
           curl --fail --silent --show-error -X POST \
             "${API_ORIGIN%/}/api/app-update/upload-apk" \
             -H "x-internal-notification-secret: ${{ secrets.INTERNAL_NOTIFICATION_SECRET }}" \
@@ -99,7 +101,7 @@ jobs:
             -F "version=${{ steps.ver.outputs.VERSION_NAME }}" \
             -F "buildNumber=${{ steps.ver.outputs.VERSION_CODE }}" \
             -F "updateRequired=${MANDATORY}" \
-            -F "releaseNotes=${NOTES}" \
+            -F "releaseNotes=${RELEASE_NOTES}" \
             -F "notifyUsers=true"
 
       - name: Create GitHub Release with APK
