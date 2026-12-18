@@ -21,6 +21,43 @@ export const getLocalBuildInfo = () => {
   return { version: "1.0.0", buildNumber: 1, buildId: "", builtAt: "" };
 };
 
+export const fetchLatestAndroidRelease = async () => {
+  const origin = getApiOrigin();
+  const fallbackUrl = `${origin}/downloads/truebill-latest.apk`;
+
+  try {
+    const response = await fetch(`${origin}/api/app-version?t=${Date.now()}`, {
+      cache: "no-store",
+    });
+    if (!response.ok) {
+      return { latestVersion: "", downloadUrl: fallbackUrl, releaseNotes: "" };
+    }
+    const result = await response.json();
+    const d = result?.data || {};
+    return {
+      latestVersion: d.latestVersion || "",
+      downloadUrl: d.downloadUrl || fallbackUrl,
+      releaseNotes: d.releaseNotes || "",
+      apkAvailable: d.apkAvailable !== false,
+    };
+  } catch {
+    return {
+      latestVersion: "",
+      downloadUrl: fallbackUrl,
+      releaseNotes: "",
+      apkAvailable: false,
+    };
+  }
+};
+
+export const downloadAndroidApk = async (preloadedUrl = "") => {
+  const url = preloadedUrl || (await fetchLatestAndroidRelease()).downloadUrl;
+  if (url) {
+    window.open(url, "_blank", "noopener,noreferrer");
+  }
+  return url;
+};
+
 export const checkAppVersion = async () => {
   if (Capacitor.isNativePlatform()) {
     try {

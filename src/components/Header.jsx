@@ -22,6 +22,7 @@ import AddBusinessModal from "./common/BusinessModals/AddBusinessModal";
 import { UpgradeAdModal } from "./common/UpgradeAdBanner/UpgradeAdBanner";
 import NotificationDropdown from "./NotificationDropdown/NotificationDropdown";
 import GlobalSearchBox from "./GlobalSearchBox";
+import AndroidAppDownloadButton from "./common/AndroidAppDownloadButton";
 
 const themes = [
   { id: "blue", name: "Ocean Blue", color: "#2563eb" },
@@ -644,6 +645,8 @@ function Header({ onMenuClick }) {
             HELP
         ====================================== */}
 
+        <AndroidAppDownloadButton variant="icon" />
+
         <button type="button" className="header-icon-button" aria-label="Help">
           <HelpCircle size={20} />
         </button>
@@ -720,6 +723,8 @@ function Header({ onMenuClick }) {
               </div>
 
               <div className="profile-divider" />
+
+              <AndroidAppDownloadButton variant="menu" />
 
               {/* LOGOUT */}
 

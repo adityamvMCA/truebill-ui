@@ -12,6 +12,7 @@ import logisticsApi from "../services/modules/logisticsApi";
 import { registerFcmToken } from "../services/fcmService";
 import { getDefaultRoute } from "../config/routes";
 import { TruebillBadgeSvg, TruebillMarkSvg } from "../components/common/BrandLogo/TruebillLogo";
+import AndroidAppDownloadButton from "../components/common/AndroidAppDownloadButton";
 
 function Login() {
   const navigate = useNavigate();
@@ -801,6 +802,7 @@ function Login() {
           >
             🚚 Are you a Driver? Driver Portal Login →
           </button>
+          <AndroidAppDownloadButton variant="card" />
         </div>
 
         <p className="login-footer">© 2026 TrustIQ ERP</p>
