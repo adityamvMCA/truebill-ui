@@ -6,11 +6,14 @@ RUN npm ci
 
 COPY . .
 
-# Rename to match the variable your code uses
-ARG VITE_API_URL
-ENV VITE_API_URL=$VITE_API_URL
+ARG VITE_API_BASE_URL=""
+ARG VITE_BACKEND_ORIGIN=""
+ARG VITE_API_URL=""
 
-RUN npm run build
+RUN if [ -n "$VITE_API_BASE_URL" ]; then export VITE_API_BASE_URL="$VITE_API_BASE_URL"; fi \
+ && if [ -n "$VITE_BACKEND_ORIGIN" ]; then export VITE_BACKEND_ORIGIN="$VITE_BACKEND_ORIGIN"; fi \
+ && if [ -n "$VITE_API_URL" ]; then export VITE_API_URL="$VITE_API_URL"; fi \
+ && npm run build
 
 FROM nginx:alpine
 COPY nginx.conf /etc/nginx/conf.d/default.conf

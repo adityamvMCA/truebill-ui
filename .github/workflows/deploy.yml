@@ -1,9 +1,7 @@
-name: Deploy TrueBill UI
+name: Legacy VPS UI Deploy (Manual Only - Dokploy handles auto deploy)
 
 on:
-  push:
-    branches:
-      - main
+  workflow_dispatch:
 
 jobs:
   build-and-deploy:
@@ -43,6 +41,3 @@ jobs:
             -e "ssh -p ${{ secrets.VPS_PORT }}" \
             dist/ \
             ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}:/var/www/truebill/
-
-      - name: Deployment successful
-        run: echo "TrueBill UI deployed successfully"
