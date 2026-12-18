@@ -777,6 +777,12 @@ function MessagingSettings() {
   const [visible, setVisible] = useState(25);
   const [saving, setSaving] = useState(false);
   const [tokenSaved, setTokenSaved] = useState(false);
+  const [whatsappEnabled, setWhatsappEnabled] = useState(true);
+  const [savedWhatsappEnabled, setSavedWhatsappEnabled] = useState(true);
+  const [moduleCatalog, setModuleCatalog] = useState([]);
+  const [moduleRules, setModuleRules] = useState({});
+  const [savedModuleRules, setSavedModuleRules] = useState({});
+  const [moduleFilter, setModuleFilter] = useState("ALL");
 
   /* Keep the draft in sync when storage changes elsewhere */
   useEffect(() => setDraft(saved), [saved]);
@@ -787,12 +793,24 @@ function MessagingSettings() {
       .getMessagingSettings()
       .then((res) => {
         const body = res?.data ?? res;
-        setTokenSaved(Boolean(body?.settings?.whatsapp?.hasToken));
+        const srv = body?.settings || {};
+        setTokenSaved(Boolean(srv?.whatsapp?.hasToken));
+        const waOn = srv.whatsappEnabled !== false;
+        setWhatsappEnabled(waOn);
+        setSavedWhatsappEnabled(waOn);
+        if (Array.isArray(srv.catalog)) setModuleCatalog(srv.catalog);
+        if (srv.moduleRules && typeof srv.moduleRules === "object") {
+          setModuleRules(srv.moduleRules);
+          setSavedModuleRules(srv.moduleRules);
+        }
       })
       .catch(() => {});
   }, []);
 
-  const hasChanges = !sameSettings(draft, saved);
+  const hasChanges =
+    !sameSettings(draft, saved) ||
+    whatsappEnabled !== savedWhatsappEnabled ||
+    JSON.stringify(moduleRules) !== JSON.stringify(savedModuleRules);
   const isBusiness = saved.mode === "business";
 
   /* ---------------- Stats ---------------- */
@@ -895,10 +913,21 @@ function MessagingSettings() {
     try {
       // Server first, so a failed save never looks like a successful one.
       // The server tests the token with Meta and rejects a bad one.
-      await documentApi.saveMessagingSettings({
+      const res = await documentApi.saveMessagingSettings({
         ...draft,
+        whatsappEnabled,
+        moduleRules,
         whatsapp: { phoneNumberId: phoneId, accessToken: token },
       });
+
+      const updatedSrv = res?.data?.settings;
+      if (updatedSrv?.moduleRules) {
+        setModuleRules(updatedSrv.moduleRules);
+        setSavedModuleRules(updatedSrv.moduleRules);
+      } else {
+        setSavedModuleRules(moduleRules);
+      }
+      setSavedWhatsappEnabled(whatsappEnabled);
 
       // Never store the token in the browser
       saveSettings({ ...draft, whatsapp: { phoneNumberId: phoneId } });
@@ -1202,6 +1231,239 @@ function MessagingSettings() {
               </Button>
             </div>
           </div>
+
+          {/* ---------------- Per-Module WhatsApp Controls ---------------- */}
+          {moduleCatalog.length > 0 && (
+            <div className="settings-card" style={{ marginTop: 18 }}>
+              <div className="settings-card-header msg-usage-head">
+                <div className="settings-card-icon">
+                  <MessageCircle size={18} />
+                </div>
+                <div className="msg-grow">
+                  <h2>WhatsApp Modules &amp; Templates</h2>
+                  <p>
+                    Enable or disable WhatsApp per document type, toggle automatic sending, and use the Sales Invoice visual format across modules.
+                  </p>
+                </div>
+
+                <label
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 8,
+                    fontWeight: 600,
+                    fontSize: 13,
+                    cursor: "pointer",
+                    padding: "6px 12px",
+                    borderRadius: 8,
+                    background: whatsappEnabled ? "#dcfce7" : "#fee2e2",
+                    color: whatsappEnabled ? "#166534" : "#991b1b",
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={whatsappEnabled}
+                    onChange={(e) => setWhatsappEnabled(e.target.checked)}
+                  />
+                  {whatsappEnabled ? "Master WhatsApp ON" : "Master WhatsApp OFF"}
+                </label>
+              </div>
+
+              <div
+                style={{
+                  display: "flex",
+                  gap: 8,
+                  flexWrap: "wrap",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  marginBottom: 12,
+                }}
+              >
+                <div className="msg-chips">
+                  {["ALL", "Sales", "Purchase", "Accounting"].map((cat) => (
+                    <button
+                      key={cat}
+                      type="button"
+                      className={moduleFilter === cat ? "active" : ""}
+                      onClick={() => setModuleFilter(cat)}
+                    >
+                      {cat === "ALL" ? "All Modules" : cat}
+                    </button>
+                  ))}
+                </div>
+
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="small"
+                    onClick={() => {
+                      setModuleRules((prev) => {
+                        const next = { ...prev };
+                        moduleCatalog.forEach((m) => {
+                          next[m.key] = { ...(next[m.key] || {}), enabled: true };
+                        });
+                        return next;
+                      });
+                    }}
+                  >
+                    Enable All
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="small"
+                    onClick={() => {
+                      setModuleRules((prev) => {
+                        const next = { ...prev };
+                        moduleCatalog.forEach((m) => {
+                          next[m.key] = { ...(next[m.key] || {}), enabled: false, autoSend: false };
+                        });
+                        return next;
+                      });
+                    }}
+                  >
+                    Disable All
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="small"
+                    onClick={() => {
+                      setModuleRules((prev) => {
+                        const next = { ...prev };
+                        moduleCatalog.forEach((m) => {
+                          next[m.key] = {
+                            ...(next[m.key] || {}),
+                            templateName: "sales_invoice_bill_truebill",
+                            headerType: "image",
+                            language: "en",
+                          };
+                        });
+                        return next;
+                      });
+                      toast.success("Applied Sales Invoice visual template to all modules. Click Save Changes.");
+                    }}
+                  >
+                    Use Sales Invoice Format for All
+                  </Button>
+                </div>
+              </div>
+
+              <div className="msg-table-wrap">
+                <table className="msg-table">
+                  <thead>
+                    <tr>
+                      <th>Module</th>
+                      <th>Enabled</th>
+                      <th>Auto-Send</th>
+                      <th>Header Style</th>
+                      <th>Meta Template Name</th>
+                      <th>Lang</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {moduleCatalog
+                      .filter((m) => moduleFilter === "ALL" || m.category === moduleFilter)
+                      .map((m) => {
+                        const r = moduleRules[m.key] || {
+                          enabled: m.defaultEnabled,
+                          autoSend: m.defaultAutoSend,
+                          templateName: "sales_invoice_bill_truebill",
+                          headerType: "image",
+                          language: "en",
+                        };
+                        const updateRule = (patch) =>
+                          setModuleRules((prev) => ({
+                            ...prev,
+                            [m.key]: { ...r, ...patch },
+                          }));
+                        return (
+                          <tr key={m.key} style={{ opacity: whatsappEnabled && r.enabled ? 1 : 0.6 }}>
+                            <td>
+                              <strong>{m.label}</strong>
+                              <div style={{ fontSize: 11, color: "#64748b" }}>{m.category}</div>
+                            </td>
+                            <td>
+                              <input
+                                type="checkbox"
+                                checked={Boolean(r.enabled)}
+                                disabled={!whatsappEnabled}
+                                onChange={(e) =>
+                                  updateRule({
+                                    enabled: e.target.checked,
+                                    autoSend: e.target.checked ? r.autoSend : false,
+                                  })
+                                }
+                              />
+                            </td>
+                            <td>
+                              <input
+                                type="checkbox"
+                                checked={Boolean(r.autoSend)}
+                                disabled={!whatsappEnabled || !r.enabled || m.key === "eway"}
+                                title={
+                                  m.key === "paymentReminder"
+                                    ? "Auto-send overdue reminders"
+                                    : "Automatically send on WhatsApp when created / posted"
+                                }
+                                onChange={(e) => updateRule({ autoSend: e.target.checked })}
+                              />
+                            </td>
+                            <td>
+                              <select
+                                className="form-input"
+                                style={{ minWidth: 145, padding: "6px 8px", fontSize: 12.5 }}
+                                value={r.headerType || "image"}
+                                disabled={!whatsappEnabled || !r.enabled}
+                                onChange={(e) => updateRule({ headerType: e.target.value })}
+                              >
+                                <option value="image">Visual Bill Image</option>
+                                <option value="document">PDF Document</option>
+                                <option value="none">Text Only</option>
+                              </select>
+                            </td>
+                            <td>
+                              <input
+                                type="text"
+                                className="form-input"
+                                style={{ minWidth: 200, padding: "6px 8px", fontSize: 12.5 }}
+                                value={r.templateName || "sales_invoice_bill_truebill"}
+                                disabled={!whatsappEnabled || !r.enabled}
+                                onChange={(e) => updateRule({ templateName: e.target.value })}
+                              />
+                            </td>
+                            <td>
+                              <input
+                                type="text"
+                                className="form-input"
+                                style={{ width: 62, padding: "6px 8px", fontSize: 12.5 }}
+                                value={r.language || "en"}
+                                disabled={!whatsappEnabled || !r.enabled}
+                                onChange={(e) => updateRule({ language: e.target.value })}
+                              />
+                            </td>
+                          </tr>
+                        );
+                      })}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="settings-card-footer">
+                <div className="settings-info">
+                  <BadgeCheck size={16} />
+                  <span>
+                    {hasChanges ? "Click Save Settings to apply module changes." : "All module settings saved."}
+                  </span>
+                </div>
+                <Button type="submit" variant="primary" disabled={!hasChanges || saving}>
+                  <Save size={16} />
+                  {saving ? "Saving..." : "Save Module Settings"}
+                </Button>
+              </div>
+            </div>
+          )}
         </form>
 
         {/* ---------------- Usage ---------------- */}

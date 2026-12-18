@@ -1139,10 +1139,7 @@ function ShareComposeModal({ row, action, onClose, onSend, docType: explicitDocT
         const allTemplates = response?.data?.data || [];
 
         const available = allTemplates.filter((template) => {
-          if (
-            template.channel !== channel ||
-            template.kind !== action.kind
-          ) {
+          if (template.channel !== channel) {
             return false;
           }
 
@@ -1156,11 +1153,9 @@ function ShareComposeModal({ row, action, onClose, onSend, docType: explicitDocT
           }
 
           if (
-            channel === "whatsapp" &&
-            action.kind === "invoice" &&
-            attachPdf &&
-            template.attachPdf !== true &&
-            !template.name?.includes("pdf")
+            channel === "email" &&
+            template.kind &&
+            template.kind !== action.kind
           ) {
             return false;
           }
