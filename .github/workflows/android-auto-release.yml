@@ -68,9 +68,14 @@ jobs:
         run: npx cap sync android
 
       - name: Restore optional google-services.json
-        if: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 != '' }}
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
         run: |
-          echo "${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}" | base64 -d > android/app/google-services.json
+          if [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
+            echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 -d > android/app/google-services.json
+          else
+            echo "GOOGLE_SERVICES_JSON_BASE64 not set, skipping."
+          fi
 
       - name: Make Gradle executable & build APK
         run: |
@@ -88,21 +93,26 @@ jobs:
           echo "apk_file=$OUT_APK" >> "$GITHUB_OUTPUT"
 
       - name: Publish APK & notify users on Dokploy Backend
-        if: ${{ secrets.INTERNAL_NOTIFICATION_SECRET != '' }}
         env:
-          API_ORIGIN: ${{ secrets.PUBLIC_API_ORIGIN || 'https://truebillapi.trustiqtech.com' }}
+          INTERNAL_NOTIFICATION_SECRET: ${{ secrets.INTERNAL_NOTIFICATION_SECRET }}
+          PUBLIC_API_ORIGIN: ${{ secrets.PUBLIC_API_ORIGIN }}
           RELEASE_NOTES: ${{ github.event.inputs.releaseNotes || github.event.head_commit.message }}
           MANDATORY: ${{ github.event.inputs.updateRequired || 'false' }}
         run: |
-          curl --fail --silent --show-error -X POST \
-            "${API_ORIGIN%/}/api/app-update/upload-apk" \
-            -H "x-internal-notification-secret: ${{ secrets.INTERNAL_NOTIFICATION_SECRET }}" \
-            -F "apk=@${{ steps.apk.outputs.apk_file }}" \
-            -F "version=${{ steps.ver.outputs.VERSION_NAME }}" \
-            -F "buildNumber=${{ steps.ver.outputs.VERSION_CODE }}" \
-            -F "updateRequired=${MANDATORY}" \
-            -F "releaseNotes=${RELEASE_NOTES}" \
-            -F "notifyUsers=true"
+          if [ -n "$INTERNAL_NOTIFICATION_SECRET" ]; then
+            API_ORIGIN="${PUBLIC_API_ORIGIN:-https://truebillapi.trustiqtech.com}"
+            curl --fail --silent --show-error -X POST \
+              "${API_ORIGIN%/}/api/app-update/upload-apk" \
+              -H "x-internal-notification-secret: ${INTERNAL_NOTIFICATION_SECRET}" \
+              -F "apk=@${{ steps.apk.outputs.apk_file }}" \
+              -F "version=${{ steps.ver.outputs.VERSION_NAME }}" \
+              -F "buildNumber=${{ steps.ver.outputs.VERSION_CODE }}" \
+              -F "updateRequired=${MANDATORY}" \
+              -F "releaseNotes=${RELEASE_NOTES}" \
+              -F "notifyUsers=true"
+          else
+            echo "INTERNAL_NOTIFICATION_SECRET not set, skipping Dokploy APK upload."
+          fi
 
       - name: Create GitHub Release with APK
         uses: softprops/action-gh-release@v2
@@ -113,6 +123,11 @@ jobs:
           files: ${{ steps.apk.outputs.apk_file }}
 
       - name: Optional Dokploy Frontend Re-deploy Webhook
-        if: ${{ secrets.DOKPLOY_WEBHOOK_URL != '' }}
+        env:
+          DOKPLOY_WEBHOOK_URL: ${{ secrets.DOKPLOY_WEBHOOK_URL }}
         run: |
-          curl --fail --silent --show-error -X POST "${{ secrets.DOKPLOY_WEBHOOK_URL }}"
+          if [ -n "$DOKPLOY_WEBHOOK_URL" ]; then
+            curl --fail --silent --show-error -X POST "$DOKPLOY_WEBHOOK_URL"
+          else
+            echo "DOKPLOY_WEBHOOK_URL not set, skipping."
+          fi
