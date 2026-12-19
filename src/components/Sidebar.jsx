@@ -524,6 +524,13 @@ import {
   UserCheck,
   Navigation,
   Zap,
+  Printer,
+  ChartNoAxesCombined,
+  ScanLine,
+  QrCode,
+  TrendingUp,
+  History,
+  MessageSquare,
 } from "lucide-react";
 
 import { TruebillMarkSvg } from "./common/BrandLogo/TruebillLogo";
@@ -532,6 +539,16 @@ const APP_CODE = "truebill";
 
 const iconMap = {
   Navigation,
+  Banknote,
+  UserCheck,
+  Zap,
+  Printer,
+  ChartNoAxesCombined,
+  ScanLine,
+  QrCode,
+  TrendingUp,
+  History,
+  MessageSquare,
   LayoutDashboard,
   ShoppingCart,
   Package,
@@ -913,7 +930,17 @@ const getMenuItems = (responseData) => {
     });
   }
 
-  return allItems;
+  const isSettingsItem = (item) =>
+    String(item?.group || "").toLowerCase() === "settings" ||
+    String(item?.label || "").toLowerCase() === "settings" ||
+    normalizePath(item?.path) === "/settings";
+
+  return allItems.sort((a, b) => {
+    const aSet = isSettingsItem(a) ? 1 : 0;
+    const bSet = isSettingsItem(b) ? 1 : 0;
+    if (aSet !== bSet) return aSet - bSet;
+    return 0;
+  });
 };
 
 function Sidebar({

@@ -48,6 +48,7 @@ import {
 } from "lucide-react";
 
 import toast from "react-hot-toast";
+import { Browser } from "@capacitor/browser";
 
 import {
   createDeliveryNotePdf,
@@ -392,9 +393,52 @@ export const buildDeliveryShareContent = (row, action) => {
    OPEN WHATSAPP / GMAIL
 ================================================================ */
 
-const openLink = (url) => {
+const isRealHttpOrigin = () =>
+  typeof window !== "undefined" &&
+  !isNativeApp() &&
+  window.location?.origin?.startsWith("http") &&
+  !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(window.location.origin);
+
+const copyTextToClipboard = async (value) => {
+  const text = String(value || "");
+  if (!text) return false;
+  try {
+    if (navigator?.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    /* fallback below */
+  }
+  try {
+    const el = document.createElement("textarea");
+    el.value = text;
+    el.setAttribute("readonly", "");
+    el.style.position = "fixed";
+    el.style.left = "-9999px";
+    document.body.appendChild(el);
+    el.select();
+    const ok = document.execCommand("copy");
+    el.remove();
+    return ok;
+  } catch {
+    return false;
+  }
+};
+
+const openLink = (url, preopenedWin = null) => {
   if (isNativeApp()) {
-    window.open(url, "_system");
+    if (/^https?:\/\//i.test(url)) {
+      Browser.open({ url }).catch(() => {
+        window.location.href = url;
+      });
+      return;
+    }
+    window.location.href = url;
+    return;
+  }
+  if (preopenedWin && !preopenedWin.closed) {
+    preopenedWin.location.href = url;
     return;
   }
   if (matchesMobile()) {
@@ -411,29 +455,36 @@ const openLink = (url) => {
 const previewSend = async (payload) => {
   const text = encodeURIComponent(payload.message);
 
-  const openChat = () => {
+  const buildChatUrl = () => {
     if (payload.channel === "whatsapp") {
-      openLink(`https://wa.me/${payload.to}?text=${text}`);
-      return;
+      return `https://wa.me/${payload.to}?text=${text}`;
     }
     const subject = encodeURIComponent(payload.subject || "");
     const to = encodeURIComponent(payload.to);
-    openLink(
-      isNativeApp()
-        ? `mailto:${to}?subject=${subject}&body=${text}`
-        : `https://mail.google.com/mail/?view=cm&fs=1&to=${to}&su=${subject}&body=${text}`,
-    );
+    return isNativeApp()
+      ? `mailto:${to}?subject=${subject}&body=${text}`
+      : `https://mail.google.com/mail/?view=cm&fs=1&to=${to}&su=${subject}&body=${text}`;
+  };
+
+  const openChat = (win = null) => {
+    openLink(buildChatUrl(), win);
   };
 
   if (!payload.attachDeliveryPdf) {
     openChat();
-    toast.success("Message opened.");
+    toast.success("WhatsApp opened with message content.");
     return;
   }
+
+  const preopenedWin =
+    !isNativeApp() && !matchesMobile()
+      ? window.open("", "_blank", "noopener,noreferrer")
+      : null;
 
   const toastId = toast.loading("Preparing delivery note PDF...");
 
   try {
+    const copied = await copyTextToClipboard(payload.message);
     const blob = await createDeliveryNotePdf(
       payload.deliveryNoteNumber,
       payload.templateId,
@@ -449,27 +500,40 @@ const previewSend = async (payload) => {
       });
 
       if (result === "shared") {
-        toast.success("Choose the app and contact to send.", { id: toastId });
+        toast.success(
+          copied
+            ? "PDF ready! Message text also copied — paste into WhatsApp caption if hidden."
+            : "Choose the app and contact to send.",
+          { id: toastId, duration: 6000 },
+        );
         return;
       }
 
       openChat();
-      toast.success(`${fileName} saved. Attach it with the paperclip.`, {
-        id: toastId,
-        duration: 7000,
-      });
+      toast.success(
+        `${fileName} saved${copied ? " & message copied" : ""}. Attach it with the paperclip.`,
+        {
+          id: toastId,
+          duration: 7000,
+        },
+      );
       return;
     }
 
     downloadBlob(blob, fileName);
-    toast.success(`${fileName} downloaded. Attach it with the paperclip.`, {
-      id: toastId,
-      duration: 7000,
-    });
+    toast.success(
+      `${fileName} downloaded & WhatsApp opened with message — attach the PDF in chat.`,
+      {
+        id: toastId,
+        duration: 6000,
+      },
+    );
 
-    await delay(700);
-    openChat();
+    openChat(preopenedWin);
   } catch (error) {
+    if (preopenedWin && !preopenedWin.closed) {
+      preopenedWin.close();
+    }
     toast.dismiss(toastId);
     throw error.name === "AbortError"
       ? new Error("Sharing cancelled.")
@@ -1106,17 +1170,25 @@ export default function ShareDeliveryNoteButton({ row, disabled = false, onSend 
                 try {
                   const res = await shareApi.getDocumentLink("delivery", row.deliveryNoteNumber);
                   const token = res?.data?.token;
-                  if (token && window.location?.origin?.startsWith("http")) {
-                    let targetUrl = `${window.location.origin}/print/delivery/${encodeURIComponent(token)}`;
+                  if (token) {
+                    let targetUrl = isRealHttpOrigin()
+                      ? `${window.location.origin}/print/delivery/${encodeURIComponent(token)}`
+                      : res?.data?.url;
+                    if (isNativeApp() && (!targetUrl || /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?/i.test(targetUrl))) {
+                      targetUrl = `https://truebill.trustiqtech.com/print/delivery/${encodeURIComponent(token)}`;
+                    }
                     try {
                       const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
-                      if (saved?.delivery) {
-                        targetUrl += `?templateId=${encodeURIComponent(saved.delivery)}`;
+                      if (saved?.delivery && targetUrl) {
+                        const sep = targetUrl.includes("?") ? "&" : "?";
+                        targetUrl += `${sep}templateId=${encodeURIComponent(saved.delivery)}`;
                       }
                     } catch {}
-                    openLink(targetUrl);
-                    toast.success("Opened in new browser tab!", { id: toastId });
-                    return;
+                    if (targetUrl) {
+                      openLink(targetUrl);
+                      toast.success("Opened in browser!", { id: toastId });
+                      return;
+                    }
                   }
                   const blob = await createDeliveryNotePdf(row.deliveryNoteNumber);
                   const url = URL.createObjectURL(new Blob([blob], { type: "application/pdf" }));

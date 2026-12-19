@@ -26,7 +26,8 @@ const REPORT_CONFIG = {
     partyLabel: "Customer",
     documentLabel: "Invoice",
     settledLabel: "Received",
-    fetch: outstandingApi.getCustomers,
+    fetch: outstandingApi.getCustomerOutstanding,
+    summary: outstandingApi.getCustomerOutstandingSummary,
   },
 
   supplier: {
@@ -35,7 +36,8 @@ const REPORT_CONFIG = {
     partyLabel: "Supplier",
     documentLabel: "Bill",
     settledLabel: "Paid",
-    fetch: outstandingApi.getSuppliers,
+    fetch: outstandingApi.getSupplierOutstanding,
+    summary: outstandingApi.getSupplierOutstandingSummary,
   },
 };
 
@@ -143,7 +145,9 @@ export default function OutstandingReport({
     setError("");
 
     try {
-      const fetchPage = REPORT_CONFIG[kind].fetch;
+      const cfg = REPORT_CONFIG[kind];
+      const fetchPage = cfg.fetch;
+      const fetchSummary = cfg.summary;
 
       const params = {
         view,
@@ -154,31 +158,59 @@ export default function OutstandingReport({
       const collected = [];
 
       let firstResult = null;
+      let summaryTotals = null;
       let page = 1;
       let totalPages = 1;
 
       do {
-        const response = await fetchPage({
-          ...params,
-          page,
-          limit: 100,
-        });
+        const requests = [
+          fetchPage({
+            ...params,
+            page,
+            limit: 100,
+          }),
+        ];
+
+        if (page === 1 && !selectedPartyId && typeof fetchSummary === "function") {
+          requests.push(
+            fetchSummary({
+              overdueOnly,
+            }).catch(() => null),
+          );
+        }
+
+        const [response, summaryResponse] = await Promise.all(requests);
 
         if (version !== requestVersion.current) return;
 
         const result = response?.data;
 
-        if (
-          result?.success !== true ||
-          !Array.isArray(result?.data) ||
-          !result?.totals
-        ) {
+        if (result?.success !== true || !Array.isArray(result?.data)) {
           throw new Error(
             result?.message || "Invalid outstanding report response.",
           );
         }
 
-        const pages = Number(result?.pagination?.totalPages);
+        const rawTotals =
+          result?.totals ||
+          summaryResponse?.data?.totals ||
+          summaryResponse?.data?.data ||
+          null;
+
+        if (!summaryTotals && rawTotals) {
+          summaryTotals = {
+            partyCount: Number(rawTotals.partyCount) || 0,
+            documentCount: Number(rawTotals.documentCount) || 0,
+            outstandingAmountPaise: Number(rawTotals.outstandingAmountPaise) || 0,
+            overdueAmountPaise: Number(rawTotals.overdueAmountPaise) || 0,
+            notDueAmountPaise:
+              Number(
+                rawTotals.notDueAmountPaise ?? rawTotals.notDue,
+              ) || 0,
+          };
+        }
+
+        const pages = Number(result?.pagination?.totalPages ?? 1);
 
         if (!Number.isInteger(pages) || pages < 0) {
           throw new Error("Invalid report pagination.");
@@ -195,18 +227,48 @@ export default function OutstandingReport({
 
       if (version !== requestVersion.current) return;
 
+      const normalized = collected.map((row) => ({
+        ...row,
+        notDueAmountPaise: row.notDueAmountPaise ?? row.notDue ?? 0,
+        earliestDueDate: row.earliestDueDate ?? row.oldestDueDate ?? null,
+      }));
+
       const uniqueRows = new Map(
-        collected.map((row) => [String(row._id), row]),
+        normalized.map((row) => [String(row._id), row]),
       );
+      const finalRows = [...uniqueRows.values()];
+
+      const resolvedTotals =
+        summaryTotals ||
+        finalRows.reduce(
+          (acc, row) => {
+            acc.documentCount += view === "party" ? Number(row.documentCount) || 0 : 1;
+            acc.outstandingAmountPaise += Number(row.outstandingAmountPaise) || 0;
+            acc.overdueAmountPaise += Number(row.overdueAmountPaise) || 0;
+            acc.notDueAmountPaise += Number(row.notDueAmountPaise) || 0;
+            return acc;
+          },
+          {
+            partyCount: selectedPartyId
+              ? finalRows.length > 0
+                ? 1
+                : 0
+              : new Set(finalRows.map((r) => String(r.partyId || r._id))).size,
+            documentCount: 0,
+            outstandingAmountPaise: 0,
+            overdueAmountPaise: 0,
+            notDueAmountPaise: 0,
+          },
+        );
 
       setReport({
         kind,
         view,
         partyId: selectedPartyId,
         overdueOnly,
-        totals: firstResult.totals,
+        totals: resolvedTotals,
         generatedAt: firstResult.generatedAt,
-        data: [...uniqueRows.values()],
+        data: finalRows,
       });
     } catch (requestError) {
       if (version !== requestVersion.current) return;
@@ -277,18 +339,23 @@ export default function OutstandingReport({
     setError("");
   };
 
-  const handleSupplierBillView = useCallback(
+  const handleDocumentView = useCallback(
     (row) => {
-      const billNumber = row.documentNumber;
+      const docNumber = row.documentNumber;
 
-      if (!billNumber) {
-        toast.error("Bill number is missing.");
+      if (!docNumber) {
+        toast.error(`${config.documentLabel} number is missing.`);
         return;
       }
 
-      navigate(`/purchase/invoices/view/${encodeURIComponent(billNumber)}`);
+      if (kind === "customer") {
+        navigate(`/sales/invoices/view/${encodeURIComponent(docNumber)}`);
+        return;
+      }
+
+      navigate(`/purchase/invoices/view/${encodeURIComponent(docNumber)}`);
     },
-    [navigate],
+    [config.documentLabel, kind, navigate],
   );
 
   const openDocument = useCallback(
@@ -410,7 +477,7 @@ export default function OutstandingReport({
       // },
       {
         key: "documentNumber",
-        label: "Bill Number",
+        label: `${config.documentLabel} Number`,
         sortable: true,
 
         render: (value, row) => (
@@ -419,7 +486,7 @@ export default function OutstandingReport({
             className="doc-link-button"
             onClick={(event) => {
               event.stopPropagation();
-              handleSupplierBillView(row);
+              handleDocumentView(row);
             }}
           >
             {value || "N/A"}
@@ -474,7 +541,7 @@ export default function OutstandingReport({
         render: (value) => <StatusField value={value} />,
       },
     ];
-  }, [config, view, handlePartyView, openDocument, onOpenDocument]);
+  }, [config, view, handlePartyView, handleDocumentView]);
 
   const actions = useMemo(() => {
     if (view === "party") {

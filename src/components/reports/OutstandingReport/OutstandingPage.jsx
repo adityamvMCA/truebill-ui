@@ -11,10 +11,18 @@ export default function OutstandingPage() {
 
   const handleOpenDocument = useCallback(
     (row) => {
+      if (!row?.documentNumber) return;
       if (row.kind === "supplier") {
         navigate(
           routes.purchase.viewInvoice.replace(
-            ":billNumber",
+            ":id",
+            encodeURIComponent(row.documentNumber),
+          ),
+        );
+      } else if (row.kind === "customer") {
+        navigate(
+          routes.sales.viewInvoice.replace(
+            ":invoiceNumber",
             encodeURIComponent(row.documentNumber),
           ),
         );
@@ -26,11 +34,7 @@ export default function OutstandingPage() {
   return (
     <OutstandingReport
       initialKind="supplier"
-      onOpenDocument={(row) => {
-        if (row.kind === "supplier") {
-          handleOpenDocument(row);
-        }
-      }}
+      onOpenDocument={handleOpenDocument}
     />
   );
 }

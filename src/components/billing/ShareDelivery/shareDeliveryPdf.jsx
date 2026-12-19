@@ -121,7 +121,7 @@ export async function shareDeliveryNoteFile({ blob, fileName, text, title }) {
     await Share.share({
       title: title || fileName,
       text,
-      url: uri,
+      files: [uri],
       dialogTitle: "Share delivery note",
     });
     return "shared";

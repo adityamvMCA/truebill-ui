@@ -394,7 +394,7 @@ export const buildInvoicePdf = (inv, explicitDocType = "") => {
           `${Number(it.gstRate ?? it.gstPercent ?? it.taxPercent ?? 0)}%`,
           rs(itemAmount(it)),
         ])
-      : [["", "Invoice amount", "-", "1", rs(inv.taxableAmountPaise), "-", rs(inv.taxableAmountPaise)]],
+      : [["", `${docTitle} amount`, "-", "1", rs(inv.taxableAmountPaise ?? inv.amountPaise ?? inv.totalAmountPaise ?? 0), "-", rs(inv.taxableAmountPaise ?? inv.amountPaise ?? inv.totalAmountPaise ?? 0)]],
     styles: { fontSize: 8.5, cellPadding: 5 },
     headStyles: { fillColor: accentRgb },
     columnStyles: {
@@ -553,10 +553,10 @@ export const shareInvoiceFile = async ({ blob, fileName, text, title }) => {
 
     try {
       await Share.share({
-        title,
+        title: title || fileName,
         text,
         files: [written.uri],
-        dialogTitle: "Send invoice",
+        dialogTitle: title || "Send document",
       });
       return "shared";
     } catch (error) {
