@@ -296,6 +296,7 @@ const routes = {
 
   developer: {
     emails: "/developer/emails",
+    backups: "/developer/backups",
   },
 };
 

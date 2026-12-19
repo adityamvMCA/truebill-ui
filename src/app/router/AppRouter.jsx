@@ -15,6 +15,7 @@ import PurchaseOrders from "../../pages/PurchaseOrders";
 import Traders from "../../pages/Traders/Traders";
 import MenuCreate from "../../pages/settings/MenuCreate";
 import DeveloperEmailCenter from "../../pages/developer/DeveloperEmailCenter";
+import DeveloperDbBackup from "../../pages/developer/DeveloperDbBackup";
 import CustomerCreate from "../../pages/customers/CustomerCreate";
 import ProductsList from "../../pages/Products/ProductsList";
 import StockAdjustmentCreate from "../../pages/stock-movements/StockAdjustmentCreate";
@@ -114,6 +115,7 @@ import PettyCash from "../../pages/accounting/report/PettyCash";
 import TemplateSettingsPage from "../../Settings/TemplateSettingsPage";
 import CustomerEdit from "../../pages/customers/CustomerEdit";
 import MessagingSettings from "../../pages/settings/MessagingSettings";
+import TenantDbBackup from "../../pages/settings/TenantDbBackup";
 import LedgerInsights from "../../pages/LedgerInsights";
 import LedgerStatement from "../../pages/LedgerStatement";
 import MobileScannerPage from "../../pages/barcode/MobileScannerPage";
@@ -790,6 +792,10 @@ const AppRouter = () => (
           />
 
           <Route path="/settings/messaging" element={<MessagingSettings />} />
+          <Route
+            path="/settings/db-backup"
+            element={gated("settings.company", <TenantDbBackup />)}
+          />
           <Route path="/scanner" element={<MobileScannerPage />} />
           <Route
             path="/inventory/unknown-barcodes"
@@ -827,6 +833,15 @@ const AppRouter = () => (
               element={
                 <DeveloperRoute>
                   <DeveloperEmailCenter />
+                </DeveloperRoute>
+              }
+            />
+
+            <Route
+              path="/developer/backups"
+              element={
+                <DeveloperRoute>
+                  <DeveloperDbBackup />
                 </DeveloperRoute>
               }
             />

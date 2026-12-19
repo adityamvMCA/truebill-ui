@@ -224,7 +224,7 @@
 //     } finally {
 //       setMenuLoading(false);
 //     }
-//   }, []);
+//   }, [isDeveloper]);
 
 //   useEffect(() => {
 //     loadMenu();
@@ -448,6 +448,8 @@ import { useLocation, useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 
 import api from "../services/api";
+import developerBackupApi from "../services/modules/developerBackupApi";
+import useAuth from "../hooks/useAuth";
 
 import {
   LayoutDashboard,
@@ -531,6 +533,7 @@ import {
   TrendingUp,
   History,
   MessageSquare,
+  Database,
 } from "lucide-react";
 
 import { TruebillMarkSvg } from "./common/BrandLogo/TruebillLogo";
@@ -549,6 +552,7 @@ const iconMap = {
   TrendingUp,
   History,
   MessageSquare,
+  Database,
   LayoutDashboard,
   ShoppingCart,
   Package,
@@ -660,7 +664,21 @@ const getMenuKey = (item, index) =>
       `${item.group || "menu"}:${item.label}:${index}`,
   );
 
-const getMenuItems = (responseData) => {
+const formatSidebarBackupTime = (value) => {
+  if (!value) return "Not taken yet";
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return "Not taken yet";
+  return d.toLocaleString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: true,
+    timeZone: "Asia/Kolkata",
+  });
+};
+
+const getMenuItems = (responseData, isDeveloper = false) => {
   const menuGroups = Array.isArray(responseData?.menuGroups)
     ? responseData.menuGroups
     : Array.isArray(responseData?.data?.menuGroups)
@@ -813,6 +831,21 @@ const getMenuItems = (responseData) => {
             }
           }
 
+          if (String(item.label).toLowerCase() === "settings" || String(item.group || "").toLowerCase() === "settings") {
+            if (!children.some((c) => c.path === "/settings/db-backup")) {
+              finalChildren = [
+                ...finalChildren,
+                {
+                  _id: "settings-db-backup-menu-item",
+                  label: "DB Backup & Restore",
+                  path: "/settings/db-backup",
+                  icon: Database,
+                  order: 99,
+                },
+              ];
+            }
+          }
+
           return {
             ...item,
             group: item.group || group.group,
@@ -930,6 +963,26 @@ const getMenuItems = (responseData) => {
     });
   }
 
+  if (isDeveloper) {
+    const hasDbBackup = allItems.some(
+      (item) =>
+        item.path === "/developer/backups" ||
+        item.children?.some((c) => c.path === "/developer/backups"),
+    );
+    if (!hasDbBackup) {
+      allItems.push({
+        _id: "developer-db-backup-menu-item",
+        group: "developer",
+        label: "DB Backup & Restore",
+        path: "/developer/backups",
+        icon: Database,
+        order: 90,
+        children: [],
+        hadChildren: false,
+      });
+    }
+  }
+
   const isSettingsItem = (item) =>
     String(item?.group || "").toLowerCase() === "settings" ||
     String(item?.label || "").toLowerCase() === "settings" ||
@@ -948,9 +1001,13 @@ function Sidebar({
   mobileOpen = false,
   onMobileClose,
 }) {
+  const { user } = useAuth();
+  const isDeveloper = user?.platformRole === "developer";
+
   const [openMenu, setOpenMenu] = useState(null);
   const [menuItems, setMenuItems] = useState([]);
   const [menuLoading, setMenuLoading] = useState(true);
+  const [backupStatus, setBackupStatus] = useState(null);
 
   const navigate = useNavigate();
   const location = useLocation();
@@ -959,6 +1016,28 @@ function Sidebar({
     () => normalizePath(location.pathname),
     [location.pathname],
   );
+
+  const loadBackupStatus = useCallback(async () => {
+    try {
+      const res = await developerBackupApi.getPublicStatus();
+      if (res?.data?.success && res?.data?.data) {
+        setBackupStatus(res.data.data);
+      }
+    } catch {
+      // silent for non-critical sidebar indicator
+    }
+  }, []);
+
+  useEffect(() => {
+    loadBackupStatus();
+    const id = setInterval(loadBackupStatus, 5 * 60 * 1000);
+    const onUpdated = () => loadBackupStatus();
+    window.addEventListener("truebill:backup-updated", onUpdated);
+    return () => {
+      clearInterval(id);
+      window.removeEventListener("truebill:backup-updated", onUpdated);
+    };
+  }, [loadBackupStatus]);
 
   const loadMenu = useCallback(async (isCancelled) => {
     try {
@@ -982,7 +1061,7 @@ function Sidebar({
         );
       }
 
-      setMenuItems(getMenuItems(payload));
+      setMenuItems(getMenuItems(payload, isDeveloper));
     } catch (error) {
       if (isCancelled()) {
         return;
@@ -1002,7 +1081,7 @@ function Sidebar({
         setMenuLoading(false);
       }
     }
-  }, []);
+  }, [isDeveloper]);
 
   useEffect(() => {
     let cancelled = false;
@@ -1267,6 +1346,53 @@ function Sidebar({
           })
         )}
       </nav>
+
+      <div
+        className={`sidebar-backup-footer ${isDeveloper ? "is-clickable" : ""}`}
+        title={
+          backupStatus?.lastBackupAt
+            ? `Last DB Backup: ${formatSidebarBackupTime(backupStatus.lastBackupAt)} IST (${backupStatus.databasesCount || 0} DBs · Daily ${backupStatus.scheduleTimeIST || "02:00 AM IST"})`
+            : `Daily DB Backup scheduled at ${backupStatus?.scheduleTimeIST || "02:00 AM IST"}`
+        }
+        onClick={
+          isDeveloper
+            ? () => {
+                navigate("/developer/backups");
+                closeMobileSidebar();
+              }
+            : undefined
+        }
+        role={isDeveloper ? "button" : undefined}
+        tabIndex={isDeveloper ? 0 : undefined}
+        onKeyDown={
+          isDeveloper
+            ? (e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  navigate("/developer/backups");
+                  closeMobileSidebar();
+                }
+              }
+            : undefined
+        }
+      >
+        <div className="sidebar-backup-icon">
+          <Database size={15} />
+          <span
+            className={`sidebar-backup-dot ${
+              backupStatus?.lastBackupAt ? "ok" : "pending"
+            }`}
+          />
+        </div>
+        <div className="sidebar-backup-meta">
+          <span className="sidebar-backup-label">Last DB Backup</span>
+          <strong className="sidebar-backup-time">
+            {backupStatus?.isRunning
+              ? "Backing up..."
+              : formatSidebarBackupTime(backupStatus?.lastBackupAt)}
+          </strong>
+        </div>
+      </div>
     </aside>
   );
 }

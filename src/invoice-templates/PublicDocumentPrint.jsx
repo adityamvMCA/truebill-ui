@@ -110,7 +110,10 @@ class Guard extends Component {
 
 export default function PublicDocumentPrint() {
   const params = useParams();
-  const token = params.token || params.docType;
+  const rawToken = params.token || params.docType || "";
+  const token = String(rawToken)
+    .replace(/^(?:\{\{\d+\}\}|%7B%7B\d+%7D%7D)+/i, "")
+    .trim();
   const [data, setData] = useState(null);
   const ref = useRef(null);
 
