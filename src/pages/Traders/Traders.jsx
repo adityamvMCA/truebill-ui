@@ -17,6 +17,7 @@ import {
 
 import "./traders.css";
 import api from "../../services/api";
+import tenantProvisioningApi from "../../services/modules/tenantProvisioningApi";
 import CreateTraderModal from "./CreateTraderModal";
 
 const PAGE_SIZE = 20;
@@ -34,6 +35,7 @@ function Traders() {
   const [totalTraders, setTotalTraders] = useState(0);
 
   const [showCreateTrader, setShowCreateTrader] = useState(false);
+  const [syncingTenantId, setSyncingTenantId] = useState(null);
 
   const getEffectiveStatus = (trader) => {
     if (!trader?.isActive) {
@@ -181,6 +183,26 @@ function Traders() {
       cancelled = true;
     };
   }, [page, debouncedSearch]);
+
+  const handleSyncExternalRegistry = async (trader) => {
+    if (!trader?._id || syncingTenantId) return;
+    setSyncingTenantId(trader._id);
+    const toastId = toast.loading(`Syncing menus & users to ${trader.clientCode} cluster...`);
+    try {
+      const res = await tenantProvisioningApi.syncExternalRegistry(trader._id);
+      toast.success(
+        res?.data?.message || `Synced menus & users for ${trader.clientCode}`,
+        { id: toastId },
+      );
+    } catch (error) {
+      toast.error(
+        error?.response?.data?.message || "Failed to sync external cluster",
+        { id: toastId },
+      );
+    } finally {
+      setSyncingTenantId(null);
+    }
+  };
 
   const handleSelectTrader = (trader) => {
     if (!trader?._id) {
@@ -430,9 +452,40 @@ function Traders() {
                         </td>
 
                         <td>
-                          <span className="client-code">
-                            {trader.clientCode}
-                          </span>
+                          <div className="trader-code-stack">
+                            <span className="client-code">
+                              {trader.clientCode}
+                            </span>
+                            <div className="trader-db-row">
+                              <span
+                                className={`trader-db-badge ${trader.databaseTarget === "EXTERNAL_ATLAS" ? "external" : "primary"}`}
+                                title={
+                                  trader.databaseTarget === "EXTERNAL_ATLAS"
+                                    ? `External MongoDB Atlas: ${trader.externalMongoHost || "Configured"}`
+                                    : `Primary Atlas DB: ${trader.databaseName || ""}`
+                                }
+                              >
+                                {trader.databaseTarget === "EXTERNAL_ATLAS"
+                                  ? `External Atlas${trader.externalMongoHost ? ` · ${trader.externalMongoHost}` : ""}`
+                                  : "Primary Atlas"}
+                              </span>
+                              {trader.databaseTarget === "EXTERNAL_ATLAS" && (
+                                <button
+                                  type="button"
+                                  className="trader-db-sync-btn"
+                                  onClick={() => handleSyncExternalRegistry(trader)}
+                                  disabled={syncingTenantId === trader._id}
+                                  title="Sync menus, developer & tenant users into external cluster's truebill DB"
+                                >
+                                  <RefreshCw
+                                    size={11}
+                                    className={syncingTenantId === trader._id ? "spin-icon" : ""}
+                                  />
+                                  <span>Sync DB</span>
+                                </button>
+                              )}
+                            </div>
+                          </div>
                         </td>
 
                         <td>

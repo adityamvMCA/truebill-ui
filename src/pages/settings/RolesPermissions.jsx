@@ -32,6 +32,7 @@ const ROLE_OPTIONS = [
 
 function RolesPermissions() {
   const [users, setUsers] = useState([]);
+  const [roleDefinitions, setRoleDefinitions] = useState(null);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState("");
   const [roleFilter, setRoleFilter] = useState("all");
@@ -50,8 +51,11 @@ function RolesPermissions() {
         );
       }
 
-      const response = await api.tenants.getUsers(tenantId);
-      const result = response?.data;
+      const [usersRes, defsRes] = await Promise.all([
+        api.tenants.getUsers(tenantId),
+        api.tenants.getRoleDefinitions(tenantId).catch(() => null),
+      ]);
+      const result = usersRes?.data;
 
       if (!result?.success || !Array.isArray(result.users)) {
         throw new Error(
@@ -60,6 +64,9 @@ function RolesPermissions() {
       }
 
       setUsers(result.users);
+      if (defsRes?.data?.success) {
+        setRoleDefinitions(defsRes.data);
+      }
     } catch (error) {
       const message =
         error?.response?.data?.message ||
@@ -83,9 +90,16 @@ function RolesPermissions() {
         (user) => user.role === option.value,
       );
 
+      const defaultPerms = Array.isArray(
+        roleDefinitions?.defaultPermissionsByRole?.[option.value],
+      )
+        ? roleDefinitions.defaultPermissionsByRole[option.value]
+        : [];
+
       const permissions = [
-        ...new Set(
-          members.flatMap((user) =>
+        ...new Set([
+          ...defaultPerms,
+          ...members.flatMap((user) =>
             Array.isArray(user.permissions)
               ? user.permissions.filter(
                   (permission) =>
@@ -93,7 +107,7 @@ function RolesPermissions() {
                 )
               : [],
           ),
-        ),
+        ]),
       ].sort();
 
       return {
@@ -243,9 +257,8 @@ function RolesPermissions() {
 
         <div className="settings-card">
           <p>
-            This page is read-only. Change a user's role from the
-            Users page. Global role definitions remain managed
-            by the backend permissions utility.
+            <strong>Admin</strong> has full access to all modules and settings. Other roles
+            follow their role defaults unless restricted per user inside <strong>Settings → Users</strong>.
           </p>
         </div>
       </div>

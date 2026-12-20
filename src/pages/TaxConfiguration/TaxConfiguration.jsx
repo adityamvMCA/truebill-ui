@@ -425,10 +425,14 @@ function TaxConfiguration() {
       const data = response?.data;
 
       const next = toForm(data?.configuration);
+      if (!data?.configuration && data?.tenantDefaults?.gstin) {
+        next.gstin = data.tenantDefaults.gstin;
+        next.stateCode = data.tenantDefaults.stateCode || "";
+      }
 
       setLedgers(Array.isArray(data?.ledgers) ? data.ledgers : []);
       setForm(next);
-      setSavedForm(next);
+      setSavedForm(toForm(data?.configuration));
     } catch (error) {
       console.error("Unable to load tax configuration:", error);
       toast.error(getErrorMessage(error));
@@ -508,6 +512,34 @@ function TaxConfiguration() {
     }, 0);
   };
 
+  const handleAutoSetup = async () => {
+    if (saving || loading) return;
+
+    try {
+      setSaving(true);
+      const response = await api.taxConfiguration.autoSetup({
+        registrationType: form.registrationType,
+        gstin: form.gstin || undefined,
+        stateCode: derivedStateCode || undefined,
+        defaultGstRate: Number(form.defaultGstRate || 18),
+      });
+      const data = response?.data;
+      const next = toForm(data?.configuration);
+
+      if (Array.isArray(data?.ledgers)) {
+        setLedgers(data.ledgers);
+      }
+      setForm(next);
+      setSavedForm(next);
+      toast.success(data?.message || "GST ledgers and defaults set successfully");
+    } catch (error) {
+      console.error("Auto-setup tax configuration failed:", error);
+      toast.error(getErrorMessage(error));
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const handleSave = async () => {
     if (saving) return;
 
@@ -551,12 +583,32 @@ function TaxConfiguration() {
     <div className="tc-page">
       <style>{styles}</style>
 
-      <div>
-        <h2 className="tc-title">Tax Configuration</h2>
-        <p className="tc-subtitle">
-          Map your GST ledgers once. Returns and invoices use these mappings
-          when posting tax to the books.
-        </p>
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "flex-start",
+          flexWrap: "wrap",
+          gap: 12,
+        }}
+      >
+        <div>
+          <h2 className="tc-title">Tax Configuration</h2>
+          <p className="tc-subtitle">
+            Map your GST ledgers once. Returns and invoices use these mappings
+            when posting tax to the books.
+          </p>
+        </div>
+
+        <Button
+          type="button"
+          variant="primary"
+          onClick={handleAutoSetup}
+          disabled={busy}
+        >
+          <Sparkles size={15} style={{ marginRight: 6 }} />
+          {saving ? "Setting up..." : "Set Default GST Ledgers"}
+        </Button>
       </div>
 
       <div className="tc-stats">

@@ -35,6 +35,16 @@ export const SubscriptionProvider = ({ children }) => {
       const response = await apiClient.get("/auth/me");
       const nextSubscription = response?.data?.subscription ?? null;
 
+      if (response?.data?.user) {
+        try {
+          const prevUser = JSON.parse(localStorage.getItem("user") || "{}");
+          const mergedUser = { ...prevUser, ...response.data.user };
+          localStorage.setItem("user", JSON.stringify(mergedUser));
+        } catch {
+          // ignore localStorage merge issues
+        }
+      }
+
       setSubscription(nextSubscription);
       localStorage.setItem(
         "subscription",

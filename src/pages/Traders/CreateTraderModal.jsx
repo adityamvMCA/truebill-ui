@@ -1,5 +1,15 @@
 import { useRef, useState } from "react";
-import { Building2, CheckCircle2, UserRound, AlertCircle } from "lucide-react";
+import {
+  Building2,
+  CheckCircle2,
+  UserRound,
+  AlertCircle,
+  Database,
+  Server,
+  Eye,
+  EyeOff,
+  PlugZap,
+} from "lucide-react";
 import toast from "react-hot-toast";
 
 import BoxModal from "../../components/common/Modal/BoxModal";
@@ -33,6 +43,9 @@ const initialForm = {
   pincode: "",
   subscriptionPlan: "basic",
   subscriptionEnd: "",
+  databaseTarget: "PRIMARY",
+  externalMongoUri: "",
+  externalDatabaseName: "",
   adminName: "",
   adminEmail: "",
   adminPassword: "",
@@ -65,6 +78,9 @@ function CreateTraderModal({ show, onClose, onSuccess }) {
   const [finishing, setFinishing] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const [uncertain, setUncertain] = useState(false);
+  const [showExternalUri, setShowExternalUri] = useState(false);
+  const [testingExternalDb, setTestingExternalDb] = useState(false);
+  const [externalTestResult, setExternalTestResult] = useState(null);
   const submitLockRef = useRef(false);
   const busy = saving || finishing;
 
@@ -72,7 +88,50 @@ function CreateTraderModal({ show, onClose, onSuccess }) {
     if (busy || uncertain || submitLockRef.current) return;
     const { name, value } = event.target;
     setFormData((previous) => ({ ...previous, [name]: value }));
+    if (name === "externalMongoUri" || name === "externalDatabaseName" || name === "databaseTarget") {
+      setExternalTestResult(null);
+    }
     setSubmitError("");
+  };
+
+  const handleSelectDatabaseTarget = (target) => {
+    if (busy || uncertain || submitLockRef.current) return;
+    setFormData((previous) => ({
+      ...previous,
+      databaseTarget: target,
+    }));
+    setExternalTestResult(null);
+    setSubmitError("");
+  };
+
+  const handleTestExternalConnection = async () => {
+    if (busy || testingExternalDb) return;
+    const uri = formData.externalMongoUri.trim();
+    if (!uri) {
+      const msg = "Please enter the External MongoDB Atlas URI first";
+      setSubmitError(msg);
+      toast.error(msg);
+      return;
+    }
+
+    setTestingExternalDb(true);
+    setExternalTestResult(null);
+    setSubmitError("");
+    try {
+      const res = await tenantProvisioningApi.testExternalDb({
+        externalMongoUri: uri,
+        externalDatabaseName: formData.externalDatabaseName.trim(),
+      });
+      const data = res?.data?.data || {};
+      setExternalTestResult({ ok: true, message: res?.data?.message || "Connected successfully", ...data });
+      toast.success("External MongoDB Atlas connected!");
+    } catch (error) {
+      const msg = getErrorMessage(error);
+      setExternalTestResult({ ok: false, message: msg });
+      toast.error(msg);
+    } finally {
+      setTestingExternalDb(false);
+    }
   };
 
   const handleClose = () => {
@@ -81,6 +140,8 @@ function CreateTraderModal({ show, onClose, onSuccess }) {
       setFormData((previous) => ({ ...previous, adminPassword: "" }));
     } else {
       setFormData({ ...initialForm });
+      setExternalTestResult(null);
+      setShowExternalUri(false);
       setSubmitError("");
     }
     onClose?.();
@@ -101,6 +162,17 @@ function CreateTraderModal({ show, onClose, onSuccess }) {
     if (Number.isNaN(calendar.getTime()) || calendar.toISOString().slice(0, 10) !== formData.subscriptionEnd) return "Invalid subscription end date";
     const end = new Date(`${formData.subscriptionEnd}T23:59:59.999+05:30`);
     if (end <= new Date()) return "Subscription end date must be in the future";
+    if (formData.databaseTarget === "EXTERNAL_ATLAS") {
+      const uri = formData.externalMongoUri.trim();
+      if (!uri) return "Please enter External MongoDB Atlas connection URI";
+      if (!/^mongodb(?:\+srv)?:\/\//i.test(uri)) {
+        return "External MongoDB URI must start with mongodb+srv:// or mongodb://";
+      }
+      const dbName = formData.externalDatabaseName.trim().toLowerCase();
+      if (["admin", "config", "local"].includes(dbName)) {
+        return "External database name cannot be admin, config, or local";
+      }
+    }
     return "";
   };
 
@@ -126,6 +198,13 @@ function CreateTraderModal({ show, onClose, onSuccess }) {
       pincode: formData.pincode.trim(),
       subscriptionPlan: formData.subscriptionPlan.trim().toLowerCase(),
       subscriptionEnd: formData.subscriptionEnd,
+      databaseTarget: formData.databaseTarget,
+      ...(formData.databaseTarget === "EXTERNAL_ATLAS"
+        ? {
+            externalMongoUri: formData.externalMongoUri.trim(),
+            externalDatabaseName: formData.externalDatabaseName.trim(),
+          }
+        : {}),
       adminName: formData.adminName.trim(),
       adminEmail: formData.adminEmail.trim().toLowerCase(),
       adminPassword: formData.adminPassword,
@@ -234,6 +313,102 @@ function CreateTraderModal({ show, onClose, onSuccess }) {
               <Input label="State" name="state" value={formData.state} onChange={handleChange} placeholder="Enter state" />
               <Input label="Pincode" name="pincode" value={formData.pincode} onChange={handleChange} placeholder="Enter pincode" maxLength={6} />
             </div>
+          </div>
+          <div className="box-modal-section">
+            <div className="box-modal-section-header">
+              <div className="box-modal-section-icon"><Database size={17} /></div>
+              <div className="box-modal-section-header-content">
+                <h3>Database Architecture</h3>
+                <p>Choose where this trader&apos;s ERP &amp; accounting database will live</p>
+              </div>
+            </div>
+            <div className="create-trader-db-options">
+              <button
+                type="button"
+                className={`create-trader-db-card ${formData.databaseTarget === "PRIMARY" ? "active" : ""}`}
+                onClick={() => handleSelectDatabaseTarget("PRIMARY")}
+              >
+                <div className="create-trader-db-card-head">
+                  <Database size={17} />
+                  <span>Primary Atlas Cluster (Current Default)</span>
+                </div>
+                <p>
+                  Creates an isolated <code>trustiq_tenant_&lt;code&gt;</code> database inside your main MongoDB Atlas cluster alongside central <code>truebill</code>.
+                </p>
+              </button>
+              <button
+                type="button"
+                className={`create-trader-db-card ${formData.databaseTarget === "EXTERNAL_ATLAS" ? "active" : ""}`}
+                onClick={() => handleSelectDatabaseTarget("EXTERNAL_ATLAS")}
+              >
+                <div className="create-trader-db-card-head">
+                  <Server size={17} />
+                  <span>Separate MongoDB Atlas Cluster (External URI)</span>
+                </div>
+                <p>
+                  Hosts this trader&apos;s entire ERP database on a completely different MongoDB Atlas cluster while keeping central login &amp; billing in TrueBill.
+                </p>
+              </button>
+            </div>
+            {formData.databaseTarget === "EXTERNAL_ATLAS" && (
+              <div className="create-trader-external-box">
+                <div className="create-trader-uri-field">
+                  <div className="create-trader-uri-input-wrap">
+                    <Input
+                      label="External MongoDB Atlas Connection URI"
+                      name="externalMongoUri"
+                      type={showExternalUri ? "text" : "password"}
+                      value={formData.externalMongoUri}
+                      onChange={handleChange}
+                      placeholder="mongodb+srv://username:password@cluster0.xxxxx.mongodb.net/?retryWrites=true&w=majority"
+                      autoComplete="off"
+                      required
+                    />
+                    <button
+                      type="button"
+                      className="create-trader-uri-toggle"
+                      onClick={() => setShowExternalUri((prev) => !prev)}
+                      title={showExternalUri ? "Hide URI" : "Show URI"}
+                      aria-label={showExternalUri ? "Hide URI" : "Show URI"}
+                    >
+                      {showExternalUri ? <EyeOff size={16} /> : <Eye size={16} />}
+                    </button>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={handleTestExternalConnection}
+                    disabled={busy || testingExternalDb || !formData.externalMongoUri.trim()}
+                  >
+                    <PlugZap size={15} />
+                    {testingExternalDb ? "Testing..." : "Test Connection"}
+                  </Button>
+                </div>
+                <div className="box-modal-form-grid">
+                  <Input
+                    label="Custom Database Name (Optional)"
+                    name="externalDatabaseName"
+                    value={formData.externalDatabaseName}
+                    onChange={handleChange}
+                    placeholder="Leave blank to auto-create trustiq_tenant_trdxxx"
+                    autoComplete="off"
+                  />
+                </div>
+                {externalTestResult && (
+                  <div
+                    className={`create-trader-test-result ${externalTestResult.ok ? "ok" : "err"}`}
+                  >
+                    {externalTestResult.ok ? <CheckCircle2 size={16} /> : <AlertCircle size={16} />}
+                    <span>
+                      {externalTestResult.message}
+                      {externalTestResult.ok && externalTestResult.replicaSet
+                        ? " — Transactions supported."
+                        : ""}
+                    </span>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
           <div className="box-modal-section">
             <div className="box-modal-section-header">

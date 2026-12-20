@@ -23,6 +23,11 @@ const tenantApi = {
       `/tenants/${tenantId}/users`,
     ),
 
+  getRoleDefinitions: (tenantId) =>
+    apiClient.get(
+      `/tenants/${tenantId}/role-definitions`,
+    ),
+
   createUser: (tenantId, payload) =>
     apiClient.post(
       `/tenants/${tenantId}/users`,

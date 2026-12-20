@@ -108,6 +108,24 @@ function Users() {
 
   const [formData, setFormData] =
     useState(initialForm);
+  const [roleDefinitions, setRoleDefinitions] =
+    useState(null);
+  const [selectedPermissions, setSelectedPermissions] =
+    useState([]);
+  const [customPermissionsEnabled, setCustomPermissionsEnabled] =
+    useState(false);
+  const [showPermissionsEditor, setShowPermissionsEditor] =
+    useState(false);
+
+  const getDefaultPermsForRole = useCallback(
+    (roleName) => {
+      const key = String(roleName || "viewer").toLowerCase();
+      return Array.isArray(roleDefinitions?.defaultPermissionsByRole?.[key])
+        ? [...roleDefinitions.defaultPermissionsByRole[key]]
+        : [];
+    },
+    [roleDefinitions],
+  );
 
   const loadUsers = useCallback(async () => {
     const { tenantId } =
@@ -127,10 +145,12 @@ function Users() {
     setLoading(true);
 
     try {
-      const response =
-        await api.tenants.getUsers(tenantId);
+      const [usersRes, defsRes] = await Promise.all([
+        api.tenants.getUsers(tenantId),
+        api.tenants.getRoleDefinitions(tenantId).catch(() => null),
+      ]);
 
-      const result = response?.data;
+      const result = usersRes?.data;
 
       if (!result?.success) {
         throw new Error(
@@ -144,6 +164,10 @@ function Users() {
           ? result.users
           : [],
       );
+
+      if (defsRes?.data?.success) {
+        setRoleDefinitions(defsRes.data);
+      }
     } catch (error) {
       console.error(
         "Load users error:",
@@ -222,29 +246,88 @@ function Users() {
       ...previous,
       [name]: value,
     }));
+
+    if (name === "role") {
+      setSelectedPermissions(getDefaultPermsForRole(value));
+      setCustomPermissionsEnabled(false);
+      if (value === "admin") {
+        setShowPermissionsEditor(false);
+      }
+    }
   };
 
   const handleOpenCreate = () => {
     setEditingUser(null);
     setFormData({ ...initialForm });
+    setSelectedPermissions(getDefaultPermsForRole(initialForm.role));
+    setCustomPermissionsEnabled(false);
+    setShowPermissionsEditor(false);
     setShowModal(true);
   };
 
   const handleOpenEdit = (user) => {
+    const userRole = user.role || "viewer";
     setEditingUser(user);
 
     setFormData({
       name: user.name || "",
       email: user.email || "",
       phone: user.phone || "",
-      role: user.role || "viewer",
+      role: userRole,
       designation:
         user.designation || "",
       password: "",
       notes: user.notes || "",
     });
 
+    const initialPerms = Array.isArray(user.permissions) && user.permissions.length > 0
+      ? [...user.permissions]
+      : getDefaultPermsForRole(userRole);
+    setSelectedPermissions(initialPerms);
+    setCustomPermissionsEnabled(Boolean(user.hasCustomPermissions));
+    setShowPermissionsEditor(Boolean(user.hasCustomPermissions));
+
     setShowModal(true);
+  };
+
+  const togglePermission = (code) => {
+    setCustomPermissionsEnabled(true);
+    setSelectedPermissions((prev) =>
+      prev.includes(code)
+        ? prev.filter((item) => item !== code)
+        : [...prev, code],
+    );
+  };
+
+  const applyViewOnlyRestriction = () => {
+    const base = getDefaultPermsForRole(formData.role);
+    const viewOnly = base.filter(
+      (code) =>
+        code === "dashboard" ||
+        code.endsWith(".view") ||
+        (!code.endsWith(".create") &&
+          !code.endsWith(".update") &&
+          !code.endsWith(".delete") &&
+          !code.endsWith(".post") &&
+          !code.endsWith(".approve") &&
+          !code.endsWith(".manage") &&
+          !code.endsWith(".close") &&
+          !code.endsWith(".issue") &&
+          !code.endsWith(".cancel") &&
+          !code.endsWith(".confirm") &&
+          !code.endsWith(".dispatch") &&
+          !code.endsWith(".deliver") &&
+          !code.endsWith(".reconcile") &&
+          !code.endsWith(".deduct")),
+    );
+    setSelectedPermissions(viewOnly);
+    setCustomPermissionsEnabled(true);
+    setShowPermissionsEditor(true);
+  };
+
+  const resetRoleDefaults = () => {
+    setSelectedPermissions(getDefaultPermsForRole(formData.role));
+    setCustomPermissionsEnabled(false);
   };
 
   const handleCloseModal = () => {
@@ -338,6 +421,13 @@ function Users() {
           formData.designation.trim(),
         notes: formData.notes.trim(),
       };
+
+      if (formData.role !== "admin" && customPermissionsEnabled) {
+        payload.permissions = selectedPermissions;
+        payload.hasCustomPermissions = true;
+      } else if (formData.role !== "admin") {
+        payload.hasCustomPermissions = false;
+      }
 
       if (formData.password) {
         payload.password =
@@ -823,6 +913,133 @@ function Users() {
                   placeholder="Enter optional notes"
                   rows={3}
                 />
+              </div>
+
+              <div className="box-modal-form-full" style={{ marginTop: 8 }}>
+                {formData.role === "admin" ? (
+                  <div
+                    style={{
+                      padding: "10px 14px",
+                      borderRadius: 8,
+                      border: "1px solid #a7f3d0",
+                      background: "#ecfdf5",
+                      color: "#065f46",
+                      fontSize: 13,
+                    }}
+                  >
+                    <strong>Admin Full Access:</strong> Users with the <strong>Admin</strong> role can access and perform all company modules, approvals, deletions, and settings.
+                  </div>
+                ) : (
+                  <div
+                    style={{
+                      padding: "12px 14px",
+                      borderRadius: 8,
+                      border: "1px solid var(--border-color, #dbe4ec)",
+                      background: "var(--page-bg, #f8fafc)",
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        flexWrap: "wrap",
+                        gap: 8,
+                      }}
+                    >
+                      <div style={{ fontSize: 13 }}>
+                        <strong>Role Restrictions ({formData.role}):</strong>{" "}
+                        {customPermissionsEnabled
+                          ? `Custom restricted access (${selectedPermissions.length} permissions enabled)`
+                          : `Standard ${formData.role} permissions (${selectedPermissions.length} enabled)`}
+                      </div>
+                      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          onClick={applyViewOnlyRestriction}
+                        >
+                          View Only (Restrict Writes)
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          onClick={resetRoleDefaults}
+                        >
+                          Reset Default
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          onClick={() => setShowPermissionsEditor((prev) => !prev)}
+                        >
+                          {showPermissionsEditor ? "Hide Permissions" : "Customize Permissions"}
+                        </Button>
+                      </div>
+                    </div>
+
+                    {showPermissionsEditor && roleDefinitions?.modules && (
+                      <div
+                        style={{
+                          marginTop: 12,
+                          maxHeight: 260,
+                          overflowY: "auto",
+                          display: "grid",
+                          gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+                          gap: 10,
+                        }}
+                      >
+                        {Object.entries(roleDefinitions.modules)
+                          .filter(([, cfg]) => Array.isArray(cfg?.permissions) && cfg.permissions.length > 0)
+                          .map(([modKey, cfg]) => (
+                            <div
+                              key={modKey}
+                              style={{
+                                padding: 10,
+                                borderRadius: 8,
+                                border: "1px solid var(--border-color, #e2e8f0)",
+                                background: "var(--card-bg, #ffffff)",
+                              }}
+                            >
+                              <div
+                                style={{
+                                  fontSize: 12,
+                                  fontWeight: 700,
+                                  textTransform: "uppercase",
+                                  marginBottom: 6,
+                                  color: "var(--text-primary, #0f172a)",
+                                }}
+                              >
+                                {modKey}
+                              </div>
+                              <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                                {cfg.permissions.map((permCode) => (
+                                  <label
+                                    key={permCode}
+                                    style={{
+                                      display: "flex",
+                                      alignItems: "center",
+                                      gap: 6,
+                                      fontSize: 12,
+                                      cursor: "pointer",
+                                      color: "var(--text-secondary, #334155)",
+                                    }}
+                                  >
+                                    <input
+                                      type="checkbox"
+                                      checked={selectedPermissions.includes(permCode)}
+                                      onChange={() => togglePermission(permCode)}
+                                    />
+                                    <span>{permCode}</span>
+                                  </label>
+                                ))}
+                              </div>
+                            </div>
+                          ))}
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
           </div>
