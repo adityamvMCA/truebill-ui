@@ -53,6 +53,12 @@ const hasUserRouteAccess = (user, featureCode) => {
   if (normFeature === "bank.reconciliation" && permSet.has("bankreconciliation.view")) {
     return true;
   }
+  if (
+    normFeature === "reports.accounting" &&
+    (permSet.has("cashare.view") || permSet.has("cashare.send") || permSet.has("cashare.manage"))
+  ) {
+    return true;
+  }
 
   return false;
 };

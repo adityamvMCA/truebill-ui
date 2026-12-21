@@ -37,6 +37,7 @@ const reportGroups = [
       { name: "Bank Ledger", path: "/accounting/bank-ledger" },
       { name: "Ledger Insights", path: "/accounting/ledger-insights" },
       { name: "Audit Trail", path: "/audit-trail" },
+      { name: "Share with CA (Accountant Hub)", path: "/ca-share" },
     ],
   },
 ];

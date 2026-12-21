@@ -534,6 +534,7 @@ import {
   History,
   MessageSquare,
   Database,
+  Briefcase,
 } from "lucide-react";
 
 import { TruebillMarkSvg } from "./common/BrandLogo/TruebillLogo";
@@ -553,6 +554,7 @@ const iconMap = {
   History,
   MessageSquare,
   Database,
+  Briefcase,
   LayoutDashboard,
   ShoppingCart,
   Package,

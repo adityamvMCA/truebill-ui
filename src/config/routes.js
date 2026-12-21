@@ -4,6 +4,7 @@ const routes = {
     login: "/login",
     register: "/register",
     results: "/results",
+    caPortal: "/ca-portal/:token",
     unauthorized: "/unauthorized",
     notFound: "/404",
   },
@@ -223,7 +224,8 @@ const routes = {
     itemsCode:"/products/:productCode/report",
     billwiseprofit:"/bill-wise-profit",
     audittrail:"/audit-trail",
-    pl:"/profit-loss"
+    pl:"/profit-loss",
+    caShare: "/ca-share"
   },
 
   note: {

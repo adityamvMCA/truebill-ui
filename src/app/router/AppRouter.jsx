@@ -127,6 +127,8 @@ import ProfitLoss from "../../pages/accounting/ProfitLoss/ProfitLoss";
 import Reports from "../../pages/Reports";
 import PurchaseBillScan from "../../pages/purchase/PurchaseBillScan";
 import PublicDocumentPrint from "../../invoice-templates/PublicDocumentPrint";
+import CaShare from "../../pages/accounting/ca-share/CaShare";
+import PublicCaPortal from "../../pages/accounting/ca-share/PublicCaPortal";
 
 // Logistics & Fleet Tracking
 import DriverLogin from "../../pages/logistics/driver/DriverLogin";
@@ -162,6 +164,7 @@ const AppRouter = () => (
       <Route path="/track/:token" element={<PublicLiveTrack />} />
       <Route path="/print/:docType/:token" element={<PublicDocumentPrint />} />
       <Route path="/print/:token" element={<PublicDocumentPrint />} />
+      <Route path="/ca-portal/:token" element={<PublicCaPortal />} />
       <Route path={routes.public.notFound} element={<NotFound />} />
 
       {/* =========================
@@ -784,6 +787,10 @@ const AppRouter = () => (
           <Route
             path="/accounting/ledger-statement"
             element={gated("ledger.view", <LedgerStatement />)}
+          />
+          <Route
+            path={routes.reports.caShare}
+            element={gated("reports.accounting", <CaShare />)}
           />
 
           <Route
