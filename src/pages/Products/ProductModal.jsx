@@ -1525,9 +1525,11 @@ import Input from "../../components/common/Form/Input";
 import Select from "../../components/common/Form/Select";
 import Textarea from "../../components/common/Form/Textarea";
 import SectionModal from "../../components/common/Modal/SectionModal";
+import MasterFieldInput from "./MasterFieldInput";
 
 import api from "../../services/api";
 import productFormApi from "../../services/modules/productFormApi";
+import warehouseApi from "../../services/modules/warehouseApi";
 
 import ProductBarcodeFields, {
   barcodeFieldsError,
@@ -1712,6 +1714,9 @@ const ProductModal = ({
   const [error, setError] = useState("");
 
   const [uncertain, setUncertain] = useState(false);
+  const [addingWarehouse, setAddingWarehouse] = useState(false);
+  const [newWarehouseName, setNewWarehouseName] = useState("");
+  const [savingWarehouse, setSavingWarehouse] = useState(false);
 
   const submitLockRef = useRef(false);
 
@@ -2042,38 +2047,38 @@ const ProductModal = ({
       fail("basic", "Select a valid Product type.");
     }
 
-    const unit = String(formData.unit ?? "").trim();
+    const unit = String(formData.unit ?? "").trim().toUpperCase();
 
     if (!unit) {
       fail("basic", "Unit is required.");
     }
 
-    if (
-      options.units.length > 0 &&
-      !options.units.some((item) => item.unitCode === unit)
-    ) {
-      fail("basic", "Select an active unit.");
+    if (!/^[A-Z][A-Z0-9_]{0,19}$/.test(unit)) {
+      fail(
+        "basic",
+        "Unit must start with a letter and contain 1-20 letters, numbers, or underscores (e.g. PCS, BOX).",
+      );
     }
 
-    if (
-      formData.category &&
-      !options.categories.some((item) => item.name === formData.category)
-    ) {
-      fail("basic", "Select an active category.");
+    const category = String(formData.category ?? "").trim();
+
+    if (category.length > 100) {
+      fail("basic", "Category must be at most 100 characters.");
     }
 
-    if (
-      formData.brand &&
-      !options.brands.some((item) => item.name === formData.brand)
-    ) {
-      fail("basic", "Select an active brand.");
+    const brand = String(formData.brand ?? "").trim();
+
+    if (brand.length > 100) {
+      fail("basic", "Brand must be at most 100 characters.");
     }
 
-    if (
-      formData.hsnSacCode &&
-      !options.hsnSacCodes.some((item) => item.code === formData.hsnSacCode)
-    ) {
-      fail("pricing", "Select an active HSN/SAC code.");
+    const hsnSacCode = String(formData.hsnSacCode ?? "").trim().toUpperCase();
+
+    if (hsnSacCode && !/^[A-Z0-9]{2,20}$/.test(hsnSacCode)) {
+      fail(
+        "pricing",
+        `${isService ? "SAC" : "HSN"} code must contain 2-20 letters or numbers (e.g. 8539).`,
+      );
     }
 
     let gstRate;
@@ -2082,13 +2087,6 @@ const ProductModal = ({
       gstRate = numericValue(formData.gstRate, "GST rate", 100, 100);
     } catch (validationError) {
       fail("pricing", validationError.message);
-    }
-
-    if (
-      options.taxRates.length > 0 &&
-      !options.taxRates.some((item) => Number(item.rate) === gstRate)
-    ) {
-      fail("pricing", "Select an active GST rate.");
     }
 
     let salePrice;
@@ -2181,11 +2179,11 @@ const ProductModal = ({
     return {
       name,
       type: formData.type,
-      category: formData.category || null,
-      brand: formData.brand || null,
+      category: category || null,
+      brand: brand || null,
       unit,
       description: formData.description.trim() || null,
-      hsnSacCode: formData.hsnSacCode || null,
+      hsnSacCode: hsnSacCode || null,
       gstRate,
       salePrice,
       purchasePrice,
@@ -2302,28 +2300,35 @@ const ProductModal = ({
           required
         />
 
-        <Select
+        <MasterFieldInput
           label="Category"
           name="category"
           value={formData.category}
           options={categoryOptions}
-          onChange={(event) => updateField("category", event.target.value)}
+          maxLength={100}
+          placeholder="e.g. Electronics"
+          onChange={(value) => updateField("category", value)}
         />
 
-        <Select
+        <MasterFieldInput
           label="Brand"
           name="brand"
           value={formData.brand}
           options={brandOptions}
-          onChange={(event) => updateField("brand", event.target.value)}
+          maxLength={100}
+          placeholder="e.g. Philips"
+          onChange={(value) => updateField("brand", value)}
         />
 
-        <Select
+        <MasterFieldInput
           label="Unit"
           name="unit"
           value={formData.unit}
           options={unitOptions}
-          onChange={(event) => updateField("unit", event.target.value)}
+          maxLength={20}
+          uppercase
+          placeholder="e.g. PCS, BOX, KG"
+          onChange={(value) => updateField("unit", value)}
           required
         />
 
@@ -2346,20 +2351,28 @@ const ProductModal = ({
       </div>
 
       <div className="section-form-grid">
-        <Select
+        <MasterFieldInput
           label={isService ? "SAC Code" : "HSN Code"}
           name="hsnSacCode"
           value={formData.hsnSacCode}
           options={hsnOptions}
-          onChange={(event) => updateField("hsnSacCode", event.target.value)}
+          maxLength={20}
+          uppercase
+          placeholder={isService ? "e.g. 998314" : "e.g. 8539"}
+          onChange={(value) => updateField("hsnSacCode", value)}
         />
 
-        <Select
+        <MasterFieldInput
           label="GST Rate"
           name="gstRate"
           value={formData.gstRate}
           options={rateOptions}
-          onChange={(event) => updateField("gstRate", event.target.value)}
+          inputType="number"
+          min="0"
+          max="100"
+          step="0.01"
+          placeholder="e.g. 18"
+          onChange={(value) => updateField("gstRate", value)}
           required
         />
 
@@ -2505,16 +2518,81 @@ const ProductModal = ({
 
                 {needsOpeningWarehouse && (
                   <div className="section-form-full">
-                    <Select
-                      label="Opening Stock Warehouse"
-                      name="warehouseId"
-                      value={formData.warehouseId}
-                      options={warehouseOptions}
-                      onChange={(event) =>
-                        updateField("warehouseId", event.target.value)
-                      }
-                      required
-                    />
+                    <div className="master-field-header" style={{ marginBottom: 6 }}>
+                      <label htmlFor="warehouseId" className="form-label" style={{ marginBottom: 0 }}>
+                        Opening Stock Warehouse <span className="form-required">*</span>
+                      </label>
+                      <button
+                        type="button"
+                        className="master-field-toggle"
+                        disabled={blocked || savingWarehouse}
+                        onClick={() => {
+                          setAddingWarehouse((prev) => !prev);
+                          setNewWarehouseName("");
+                        }}
+                      >
+                        {addingWarehouse ? "Cancel" : "+ New Warehouse"}
+                      </button>
+                    </div>
+
+                    {addingWarehouse ? (
+                      <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                        <input
+                          type="text"
+                          className="form-input"
+                          style={{ flex: "1 1 200px" }}
+                          placeholder="Enter warehouse name (e.g. Main Godown)"
+                          value={newWarehouseName}
+                          maxLength={100}
+                          onChange={(e) => setNewWarehouseName(e.target.value)}
+                        />
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-small"
+                          disabled={savingWarehouse}
+                          onClick={async () => {
+                            const name = newWarehouseName.trim();
+                            if (!name) {
+                              toast.error("Warehouse name is required.");
+                              return;
+                            }
+                            try {
+                              setSavingWarehouse(true);
+                              const res = await warehouseApi.create({ name });
+                              const createdWh =
+                                res?.data?.warehouse || res?.data?.data || res?.data;
+                              if (!createdWh?._id) {
+                                throw new Error("Warehouse could not be created.");
+                              }
+                              setOptions((prev) => ({
+                                ...prev,
+                                warehouses: [createdWh, ...(prev.warehouses || [])],
+                              }));
+                              updateField("warehouseId", createdWh._id);
+                              setAddingWarehouse(false);
+                              setNewWarehouseName("");
+                              toast.success(`${createdWh.name} warehouse added!`);
+                            } catch (err) {
+                              toast.error(getErrorMessage(err));
+                            } finally {
+                              setSavingWarehouse(false);
+                            }
+                          }}
+                        >
+                          {savingWarehouse ? "Adding..." : "Save Warehouse"}
+                        </button>
+                      </div>
+                    ) : (
+                      <Select
+                        name="warehouseId"
+                        value={formData.warehouseId}
+                        options={warehouseOptions}
+                        onChange={(event) =>
+                          updateField("warehouseId", event.target.value)
+                        }
+                        required
+                      />
+                    )}
                   </div>
                 )}
               </>

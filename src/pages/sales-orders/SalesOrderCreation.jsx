@@ -35,6 +35,8 @@ import useKeyboardOpen from "../../hooks/useKeyboardOpen";
 import ScanBarcodeModal from "../barcode/ScanBarcodeModal";
 import ScanConfirmSheet from "../barcode/ScanConfirmSheet";
 import { barcodeApi } from "../barcode/barcodeApi";
+import QuickCustomerModal from "../../components/common/QuickCreate/QuickCustomerModal";
+import ProductModal from "../Products/ProductModal";
 
 import {
   formatInr,
@@ -376,6 +378,8 @@ const SalesOrderCreation = () => {
   const [scanOpen, setScanOpen] = useState(false);
   const [scanPending, setScanPending] = useState(null);
   const [panelKey, setPanelKey] = useState(0);
+  const [quickCustomerOpen, setQuickCustomerOpen] = useState(false);
+  const [quickProductOpen, setQuickProductOpen] = useState(false);
 
   const mountedRef = useRef(false);
   const submitLock = useRef(false);
@@ -1233,14 +1237,25 @@ const SalesOrderCreation = () => {
             <div className="sales-order-section-heading">
               <span>Bill To</span>
 
-              <button
-                type="button"
-                className="sales-order-small-settings-btn"
-                aria-label="Customer settings"
-                disabled={disabled}
-              >
-                <Settings size={13} />
-              </button>
+              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                <button
+                  type="button"
+                  className="quick-add-inline-btn"
+                  disabled={disabled}
+                  onClick={() => setQuickCustomerOpen(true)}
+                >
+                  <Plus size={12} />
+                  <span>New Customer</span>
+                </button>
+                <button
+                  type="button"
+                  className="sales-order-small-settings-btn"
+                  aria-label="Customer settings"
+                  disabled={disabled}
+                >
+                  <Settings size={13} />
+                </button>
+              </div>
             </div>
 
             <EntitySearchPicker
@@ -1657,18 +1672,32 @@ const SalesOrderCreation = () => {
             </table>
           </div>
 
-          <button
-            type="button"
-            className="sales-order-add-item-line"
-            disabled={
-              disabled ||
-              items.length >= 200
-            }
-            onClick={addItem}
-          >
-            <Plus size={13} />
-            <span>Add Item</span>
-          </button>
+          <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+            <button
+              type="button"
+              className="sales-order-add-item-line"
+              disabled={
+                disabled ||
+                items.length >= 200
+              }
+              onClick={addItem}
+            >
+              <Plus size={13} />
+              <span>Add Item</span>
+            </button>
+            <button
+              type="button"
+              className="quick-add-inline-btn"
+              disabled={
+                disabled ||
+                items.length >= 200
+              }
+              onClick={() => setQuickProductOpen(true)}
+            >
+              <Plus size={13} />
+              <span>New Product</span>
+            </button>
+          </div>
         </section>
 
         <section className="sales-order-bottom-section">
@@ -1845,6 +1874,39 @@ const SalesOrderCreation = () => {
         }
         onCancel={() => setScanPending(null)}
         onConfirm={confirmScanned}
+      />
+
+      <QuickCustomerModal
+        isOpen={quickCustomerOpen}
+        onClose={() => setQuickCustomerOpen(false)}
+        onSave={(created) => selectCustomer(created._id, created)}
+      />
+
+      <ProductModal
+        isOpen={quickProductOpen}
+        onClose={() => setQuickProductOpen(false)}
+        onSave={(created) => {
+          setProductRecords((prev) => ({ ...prev, [created._id]: created }));
+          const emptyRow = items.find((it) => !it.productId);
+          if (emptyRow) {
+            handleProductChange(emptyRow.lineId, created._id, created);
+          } else if (items.length < 200) {
+            const added = emptyItem();
+            setItems((prev) => [
+              ...prev,
+              {
+                ...added,
+                productId: created._id,
+                productName: created.name || "",
+                productCode: created.productCode || "",
+                productType: created.type || "GOODS",
+                unit: created.unit || "NOS",
+                unitRate: String(created.salePrice ?? 0),
+                gstRate: created.gstRate ?? 18,
+              },
+            ]);
+          }
+        }}
       />
     </div>
   );

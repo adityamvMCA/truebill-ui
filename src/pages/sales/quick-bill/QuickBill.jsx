@@ -49,6 +49,7 @@ import ScanSessionPanel from "../../barcode/ScanSessionPanel";
 import useKeyboardWedge from "../../barcode/useKeyboardWedge";
 import { lookupLocal, cacheServerHit } from "../../barcode/barcodeCatalog";
 import UnknownBarcodeModal from "../pos/UnknownBarcodeModal";
+import CounterShiftModal from "../pos/CounterShiftModal";
 import { PrintInvoiceButton } from "../../../invoice-templates/TemplateManager";
 import ShareInvoiceButton from "../invoices/ShareInvoice";
 import { SALES_PATHS, formatPaise, getErrors } from "../invoices/salesInvoiceUtils";
@@ -198,12 +199,6 @@ export default function QuickBill() {
   const [warehouseId, setWarehouseId] = useState("");
   const [billDiscountPercent, setBillDiscountPercent] = useState("");
   const [showShiftModal, setShowShiftModal] = useState(false);
-  const [shiftData, setShiftData] = useState({ activeShift: null, liveSummary: null, todaySummary: null });
-  const [shiftHistory, setShiftHistory] = useState([]);
-  const [shiftLoading, setShiftLoading] = useState(false);
-  const [openingCashInput, setOpeningCashInput] = useState("0");
-  const [closingCashInput, setClosingCashInput] = useState("");
-  const [shiftNotes, setShiftNotes] = useState("");
 
   // Held bills
   const [heldBills, setHeldBills] = useState(() => {
@@ -999,24 +994,7 @@ export default function QuickBill() {
           <button
             type="button"
             className="pos-btn-icon-subtle"
-            onClick={async () => {
-              setShowShiftModal(true);
-              try {
-                setShiftLoading(true);
-                const [curRes, listRes] = await Promise.allSettled([
-                  salesInvoiceApi.getCurrentShift(),
-                  salesInvoiceApi.getShifts({ limit: 5 }),
-                ]);
-                if (curRes.status === "fulfilled" && curRes.value?.data) {
-                  setShiftData(curRes.value.data);
-                }
-                if (listRes.status === "fulfilled" && listRes.value?.data?.data) {
-                  setShiftHistory(listRes.value.data.data);
-                }
-              } finally {
-                setShiftLoading(false);
-              }
-            }}
+            onClick={() => setShowShiftModal(true)}
             title="Open Counter Shift & Daily Z-Report"
           >
             <Wallet size={14} />
@@ -2129,198 +2107,11 @@ export default function QuickBill() {
       )}
 
       {/* Modal: Counter Shift & Daily Z-Report */}
-      {showShiftModal && (
-        <div className="pos-modal-overlay" onClick={() => setShowShiftModal(false)}>
-          <div
-            className="pos-modal-card pos-held-modal"
-            style={{ maxWidth: 520 }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="pos-modal-header">
-              <h3>
-                <Wallet size={18} className="text-primary" />
-                <span>Counter Shift & Daily Z-Report</span>
-              </h3>
-              <button
-                type="button"
-                className="pos-modal-close"
-                onClick={() => setShowShiftModal(false)}
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            <div className="pos-receipt-scroll" style={{ background: "#ffffff" }}>
-              {shiftLoading ? (
-                <p style={{ textAlign: "center", color: "#64748b", padding: 20 }}>
-                  Loading shift & daily summary...
-                </p>
-              ) : (
-                <>
-                  <h4 style={{ margin: "0 0 8px", fontSize: "0.86rem", color: "#0f172a" }}>
-                    Today&apos;s Quick Bill Summary (Z-Report)
-                  </h4>
-                  <div className="qb-shift-grid">
-                    <div className="qb-shift-stat">
-                      <span>Bills / Gross Sales</span>
-                      <strong>
-                        {shiftData.todaySummary?.totalBills || 0} bills ·{" "}
-                        {formatPaise(shiftData.todaySummary?.grossSalesPaise || 0)}
-                      </strong>
-                    </div>
-                    <div className="qb-shift-stat">
-                      <span>Cash Collected</span>
-                      <strong>{formatPaise(shiftData.todaySummary?.cashPaise || 0)}</strong>
-                    </div>
-                    <div className="qb-shift-stat">
-                      <span>UPI / Card / Bank</span>
-                      <strong>
-                        {formatPaise(
-                          (shiftData.todaySummary?.upiPaise || 0) +
-                            (shiftData.todaySummary?.cardPaise || 0) +
-                            (shiftData.todaySummary?.bankTransferPaise || 0)
-                        )}
-                      </strong>
-                    </div>
-                    <div className="qb-shift-stat">
-                      <span>Credit / Pending Due</span>
-                      <strong>
-                        {formatPaise(shiftData.todaySummary?.creditOutstandingPaise || 0)}
-                      </strong>
-                    </div>
-                  </div>
-
-                  {shiftData.activeShift ? (
-                    <div className="qb-split-box" style={{ marginBottom: 12 }}>
-                      <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.82rem", fontWeight: 700 }}>
-                        <span>Active Shift: {shiftData.activeShift.shiftNumber}</span>
-                        <span style={{ color: "#15803d" }}>
-                          Expected Drawer: {formatPaise(shiftData.liveSummary?.expectedCashPaise || 0)}
-                        </span>
-                      </div>
-                      <div style={{ fontSize: "0.75rem", color: "#64748b" }}>
-                        Opening Float: {formatPaise(shiftData.activeShift.openingCashPaise)} · Cash Sales:{" "}
-                        {formatPaise(shiftData.liveSummary?.cashPaise || 0)}
-                      </div>
-                      <div style={{ display: "flex", gap: 8, marginTop: 6, flexWrap: "wrap" }}>
-                        <input
-                          type="number"
-                          min="0"
-                          step="0.01"
-                          className="qb-ref-input"
-                          placeholder="Counted Cash in Drawer (₹)"
-                          value={closingCashInput}
-                          onChange={(e) => setClosingCashInput(e.target.value)}
-                        />
-                        <button
-                          type="button"
-                          className="pos-btn-new-sale"
-                          style={{ flex: "0 0 auto", background: "#dc2626" }}
-                          onClick={async () => {
-                            try {
-                              await salesInvoiceApi.closeShift({
-                                shiftId: shiftData.activeShift._id,
-                                closingDeclaredCash: Number(closingCashInput || 0),
-                                notes: shiftNotes,
-                              });
-                              toast.success("Counter shift closed!");
-                              setClosingCashInput("");
-                              const [curRes, listRes] = await Promise.all([
-                                salesInvoiceApi.getCurrentShift(),
-                                salesInvoiceApi.getShifts({ limit: 5 }),
-                              ]);
-                              setShiftData(curRes.data);
-                              setShiftHistory(listRes.data?.data || []);
-                            } catch (err) {
-                              toast.error(err?.response?.data?.message || "Failed to close shift");
-                            }
-                          }}
-                        >
-                          Close Shift
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="qb-split-box" style={{ marginBottom: 12 }}>
-                      <div style={{ fontSize: "0.82rem", fontWeight: 700, color: "#0f172a" }}>
-                        Open New Counter Shift
-                      </div>
-                      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                        <input
-                          type="number"
-                          min="0"
-                          step="0.01"
-                          className="qb-ref-input"
-                          placeholder="Opening Cash Float (₹)"
-                          value={openingCashInput}
-                          onChange={(e) => setOpeningCashInput(e.target.value)}
-                        />
-                        <input
-                          type="text"
-                          className="qb-ref-input"
-                          placeholder="Shift note (optional)"
-                          value={shiftNotes}
-                          onChange={(e) => setShiftNotes(e.target.value)}
-                        />
-                        <button
-                          type="button"
-                          className="pos-btn-new-sale"
-                          style={{ flex: "0 0 auto" }}
-                          onClick={async () => {
-                            try {
-                              await salesInvoiceApi.openShift({
-                                openingCash: Number(openingCashInput || 0),
-                                warehouseId: warehouseId || undefined,
-                                notes: shiftNotes,
-                              });
-                              toast.success("Counter shift opened!");
-                              const [curRes, listRes] = await Promise.all([
-                                salesInvoiceApi.getCurrentShift(),
-                                salesInvoiceApi.getShifts({ limit: 5 }),
-                              ]);
-                              setShiftData(curRes.data);
-                              setShiftHistory(listRes.data?.data || []);
-                            } catch (err) {
-                              toast.error(err?.response?.data?.message || "Failed to open shift");
-                            }
-                          }}
-                        >
-                          Open Shift
-                        </button>
-                      </div>
-                    </div>
-                  )}
-
-                  {shiftHistory.length > 0 && (
-                    <div>
-                      <h4 style={{ margin: "0 0 6px", fontSize: "0.8rem", color: "#475569" }}>
-                        Recent Shifts
-                      </h4>
-                      {shiftHistory.map((s) => (
-                        <div key={s._id} className="pos-held-item-row" style={{ padding: "8px 10px" }}>
-                          <div className="pos-held-meta-left">
-                            <span className="pos-held-customer">
-                              {s.shiftNumber} · {s.status}
-                            </span>
-                            <span className="pos-held-time">
-                              Bills: {s.summary?.totalBills || 0} · Sales:{" "}
-                              {formatPaise(s.summary?.grossSalesPaise || 0)} · Variance:{" "}
-                              {formatPaise(s.variancePaise || 0)}
-                            </span>
-                          </div>
-                          <span style={{ fontSize: "0.72rem", color: "#64748b" }}>
-                            {new Date(s.openedAt).toLocaleDateString("en-IN")}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
+      <CounterShiftModal
+        isOpen={showShiftModal}
+        onClose={() => setShowShiftModal(false)}
+        warehouseId={warehouseId}
+      />
 
       {/* Modal: Held Bills */}
       {showHeldModal && (

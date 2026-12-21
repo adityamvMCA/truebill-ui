@@ -21,6 +21,7 @@ import Select from "../../components/common/Form/Select";
 import Textarea from "../../components/common/Form/Textarea";
 import SectionModal from "../../components/common/Modal/SectionModal";
 import StatusField from "../../components/common/StatusField/StatusField";
+import MasterFieldInput from "./MasterFieldInput";
 
 import api from "../../services/api";
 
@@ -249,10 +250,10 @@ const toEditableValues = (record) => {
     description:
       String(record.description ?? "").trim() || null,
 
-    unit: record.unit,
+    unit: String(record.unit ?? "").trim().toUpperCase(),
 
     hsnSacCode:
-      String(record.hsnSacCode ?? "").trim() || null,
+      String(record.hsnSacCode ?? "").trim().toUpperCase() || null,
 
     gstRate: Number(record.gstRate),
     salePrice: Number(record.salePrice),
@@ -738,70 +739,61 @@ function ProductDetailsModal({
       );
     }
 
-    const selections = [
-      {
-        field: "category",
-        section: "basic",
-        values: masters.categories.map(
-          (item) => item.name,
-        ),
-        optional: true,
-      },
-      {
-        field: "brand",
-        section: "basic",
-        values: masters.brands.map(
-          (item) => item.name,
-        ),
-        optional: true,
-      },
-      {
-        field: "unit",
-        section: "basic",
-        values: masters.units.map(
-          (item) => item.unitCode,
-        ),
-      },
-      {
-        field: "hsnSacCode",
-        section: "pricing",
-        values: masters.hsnSacCodes.map(
-          (item) => item.code,
-        ),
-        optional: true,
-      },
-      {
-        field: "gstRate",
-        section: "pricing",
-        values: masters.taxRates.map(
-          (item) => item.rate,
-        ),
-      },
-    ];
+    if (
+      "category" in payload &&
+      payload.category !== null &&
+      payload.category.length > 100
+    ) {
+      fail(
+        "basic",
+        "Category must be at most 100 characters.",
+      );
+    }
 
-    for (const selection of selections) {
-      if (
-        !(selection.field in payload)
-      ) {
-        continue;
+    if (
+      "brand" in payload &&
+      payload.brand !== null &&
+      payload.brand.length > 100
+    ) {
+      fail(
+        "basic",
+        "Brand must be at most 100 characters.",
+      );
+    }
+
+    if ("unit" in payload) {
+      if (!payload.unit) {
+        fail("basic", "Unit is required.");
       }
 
-      const value =
-        payload[selection.field];
-
-      if (
-        selection.optional &&
-        value === null
-      ) {
-        continue;
+      if (!/^[A-Z][A-Z0-9_]{0,19}$/.test(payload.unit)) {
+        fail(
+          "basic",
+          "Unit must start with a letter and contain 1-20 letters, numbers, or underscores (e.g. PCS, BOX).",
+        );
       }
+    }
 
+    if (
+      "hsnSacCode" in payload &&
+      payload.hsnSacCode !== null &&
+      !/^[A-Z0-9]{2,20}$/.test(payload.hsnSacCode)
+    ) {
+      fail(
+        "pricing",
+        `${isService ? "SAC" : "HSN"} code must contain 2-20 letters or numbers (e.g. 8539).`,
+      );
+    }
+
+    if ("gstRate" in payload) {
       if (
-        !selection.values.includes(value)
+        !Number.isFinite(payload.gstRate) ||
+        payload.gstRate < 0 ||
+        payload.gstRate > 100
       ) {
         fail(
-          selection.section,
-          `Select an active ${selection.field} value.`,
+          "pricing",
+          "Enter a valid GST rate between 0 and 100.",
         );
       }
     }
@@ -1086,42 +1078,40 @@ function ProductDetailsModal({
           }
         />
 
-        <Select
+        <MasterFieldInput
           label="Category"
           name="category"
           value={formData.category}
           options={categoryOptions}
-          onChange={(event) =>
-            updateField(
-              "category",
-              event.target.value,
-            )
+          maxLength={100}
+          placeholder="e.g. Electronics"
+          onChange={(value) =>
+            updateField("category", value)
           }
         />
 
-        <Select
+        <MasterFieldInput
           label="Brand"
           name="brand"
           value={formData.brand}
           options={brandOptions}
-          onChange={(event) =>
-            updateField(
-              "brand",
-              event.target.value,
-            )
+          maxLength={100}
+          placeholder="e.g. Philips"
+          onChange={(value) =>
+            updateField("brand", value)
           }
         />
 
-        <Select
+        <MasterFieldInput
           label="Unit"
           name="unit"
           value={formData.unit}
           options={unitOptions}
-          onChange={(event) =>
-            updateField(
-              "unit",
-              event.target.value,
-            )
+          maxLength={20}
+          uppercase
+          placeholder="e.g. PCS, BOX, KG"
+          onChange={(value) =>
+            updateField("unit", value)
           }
         />
 
@@ -1199,7 +1189,7 @@ function ProductDetailsModal({
 
     return (
       <div className="section-form-grid">
-        <Select
+        <MasterFieldInput
           label={
             isService
               ? "SAC Code"
@@ -1208,24 +1198,30 @@ function ProductDetailsModal({
           name="hsnSacCode"
           value={formData.hsnSacCode}
           options={hsnOptions}
-          onChange={(event) =>
-            updateField(
-              "hsnSacCode",
-              event.target.value,
-            )
+          maxLength={20}
+          uppercase
+          placeholder={
+            isService
+              ? "e.g. 998314"
+              : "e.g. 8539"
+          }
+          onChange={(value) =>
+            updateField("hsnSacCode", value)
           }
         />
 
-        <Select
+        <MasterFieldInput
           label="GST Rate"
           name="gstRate"
           value={formData.gstRate}
           options={rateOptions}
-          onChange={(event) =>
-            updateField(
-              "gstRate",
-              event.target.value,
-            )
+          inputType="number"
+          min="0"
+          max="100"
+          step="0.01"
+          placeholder="e.g. 18"
+          onChange={(value) =>
+            updateField("gstRate", value)
           }
         />
 

@@ -32,6 +32,8 @@ import Button from "../../../components/common/Form/Button";
 
 import EntitySearchPicker from "../../../components/common/EntitySearchPicker/EntitySearchPicker";
 import useKeyboardOpen from "../../../hooks/useKeyboardOpen";
+import QuickCustomerModal from "../../../components/common/QuickCreate/QuickCustomerModal";
+import ProductModal from "../../Products/ProductModal";
 
 import "../../../styles/invoice-common1.css";
 import "./SalesQuotationCreateResponsive.css";
@@ -612,6 +614,9 @@ function SalesQuotationCreate({
 
   const [savedQuotation, setSavedQuotation] =
     useState(null);
+
+  const [quickCustomerOpen, setQuickCustomerOpen] = useState(false);
+  const [quickProductOpen, setQuickProductOpen] = useState(false);
 
   const mountedRef = useRef(false);
   const submitLock = useRef(false);
@@ -1556,9 +1561,20 @@ function SalesQuotationCreate({
           <main className="doc-main">
             <section className="doc-top">
               <div className="doc-panel doc-party-panel">
-                <h2 className="doc-panel-title">
-                  Customer Offer
-                </h2>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 8 }}>
+                  <h2 className="doc-panel-title" style={{ margin: 0 }}>
+                    Customer Offer
+                  </h2>
+                  <button
+                    type="button"
+                    className="quick-add-inline-btn"
+                    disabled={disabled}
+                    onClick={() => setQuickCustomerOpen(true)}
+                  >
+                    <Plus size={13} />
+                    <span>New Customer</span>
+                  </button>
+                </div>
 
                 <EntitySearchPicker
                   label="Customer"
@@ -2020,10 +2036,11 @@ function SalesQuotationCreate({
                 </table>
               </div>
 
-              <div className="doc-add-item-row">
+              <div className="doc-add-item-row" style={{ display: "flex", gap: 8, alignItems: "stretch" }}>
                 <button
                   type="button"
                   className="doc-dashed-line"
+                  style={{ flex: 1 }}
                   disabled={
                     disabled ||
                     items.length >= 200
@@ -2032,6 +2049,19 @@ function SalesQuotationCreate({
                 >
                   <Plus size={15} />
                   Add Item
+                </button>
+                <button
+                  type="button"
+                  className="quick-add-inline-btn"
+                  style={{ padding: "0 14px" }}
+                  disabled={
+                    disabled ||
+                    items.length >= 200
+                  }
+                  onClick={() => setQuickProductOpen(true)}
+                >
+                  <Plus size={14} />
+                  <span>New Product</span>
                 </button>
               </div>
             </section>
@@ -2185,6 +2215,34 @@ function SalesQuotationCreate({
           </div>
         </div>
       </form>
+
+      <QuickCustomerModal
+        isOpen={quickCustomerOpen}
+        onClose={() => setQuickCustomerOpen(false)}
+        onSave={(created) => selectCustomer(created._id, created)}
+      />
+
+      <ProductModal
+        isOpen={quickProductOpen}
+        onClose={() => setQuickProductOpen(false)}
+        onSave={(created) => {
+          setProductRecords((prev) => ({ ...prev, [created._id]: created }));
+          const emptyRow = items.find((it) => !it.productId);
+          if (emptyRow) {
+            selectProduct(emptyRow.rowId, created._id, created);
+          } else if (items.length < 200) {
+            const addedRow = newItem();
+            setItems((prev) => [
+              ...prev,
+              {
+                ...addedRow,
+                productId: created._id,
+                gstRate: form.taxMode === "NONE" ? 0 : (created.gstRate ?? 0),
+              },
+            ]);
+          }
+        }}
+      />
     </div>
   );
 }

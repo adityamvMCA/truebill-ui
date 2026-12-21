@@ -75,7 +75,7 @@ export function buildSalesReturnVM(doc = {}) {
 
   const items = rawItems.map((i) => {
     const qty = num(pick(i, ["quantity", "qty", "returnedQty", "returnQuantity"])) || 1;
-    let ratePaise = pick(i, ["ratePaise", "unitPricePaise", "pricePaise"]);
+    let ratePaise = pick(i, ["ratePaise", "unitRatePaise", "unitPricePaise", "pricePaise"]);
     if (ratePaise === undefined) {
       const r = pick(i, ["unitRate", "rate", "price", "unitPrice"]);
       ratePaise = r !== undefined ? Math.round(num(r) * 100) : 0;
@@ -83,9 +83,16 @@ export function buildSalesReturnVM(doc = {}) {
       ratePaise = Math.round(num(ratePaise));
     }
 
-    let amountPaise = pick(i, ["amountPaise", "totalPaise", "netAmountPaise", "lineTotalPaise"]);
+    let amountPaise = pick(i, [
+      "taxableAmountPaise",
+      "taxableValuePaise",
+      "amountPaise",
+      "netAmountPaise",
+      "lineTotalPaise",
+      "totalPaise",
+    ]);
     if (amountPaise === undefined) {
-      const a = pick(i, ["amount", "total", "netAmount", "lineTotal"]);
+      const a = pick(i, ["taxableAmount", "amount", "netAmount", "lineTotal", "total"]);
       amountPaise = a !== undefined ? Math.round(num(a) * 100) : Math.round(qty * ratePaise);
     } else {
       amountPaise = Math.round(num(amountPaise));
@@ -176,10 +183,10 @@ function ThermalSalesReturn({ cfg, co, doc, v, cust }) {
         <span>Credit Note: {doc.creditNoteNumber || doc.returnNumber || "-"}</span>
         <span>{fmtDate(doc.creditNoteDate || doc.returnDate)}</span>
       </div>
-      {doc.originalInvoiceNumber && (
+      {(doc.originalInvoiceNumber || doc.sourceInvoiceNumber || doc.invoiceNumber) && (
         <div className="th-row sm">
           <span>Against Inv:</span>
-          <b>{doc.originalInvoiceNumber}</b>
+          <b>{doc.originalInvoiceNumber || doc.sourceInvoiceNumber || doc.invoiceNumber}</b>
         </div>
       )}
       <div className="sm" style={{ marginTop: 2 }}>
@@ -330,7 +337,7 @@ export default function SalesReturnTemplate({ invoice, templateId, template, com
             <span>{SR_LABELS.creditNoteDate}</span>
             <span>{fmtDate(invoice?.creditNoteDate || invoice?.returnDate)}</span>
             <span>{SR_LABELS.originalInvoiceNo}</span>
-            <b>{invoice?.originalInvoiceNumber || "-"}</b>
+            <b>{invoice?.originalInvoiceNumber || invoice?.sourceInvoiceNumber || invoice?.invoiceNumber || "-"}</b>
             {invoice?.originalInvoiceDate && (
               <>
                 <span>{SR_LABELS.originalInvoiceDate}</span>

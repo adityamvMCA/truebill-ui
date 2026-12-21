@@ -39,6 +39,12 @@ export const DOC_CSS = `
 .doc .hsn{font-size:.9em}.doc .hsn th,.doc .hsn td{padding:3px 6px}
 .doc .row2{display:flex;gap:10px;align-items:flex-start}
 .doc .bottom{display:grid;grid-template-columns:1.2fr 1fr;gap:16px;break-inside:avoid}
+.doc .totals td{padding:3px 8px}.doc .totals tr.grand td{font-weight:700;font-size:1.08em;border-top:1.5px solid var(--accent);border-bottom:1.5px solid var(--accent);padding:5px 8px}
+.doc .sign{display:flex;justify-content:space-between;align-items:flex-end;gap:24px;margin-top:24px;padding-top:14px;break-inside:avoid}
+.doc .sign>div{display:flex;flex-direction:column;gap:26px;min-width:160px}
+.doc .sign>div:last-child{text-align:right;align-items:flex-end}
+.doc .sign small{color:#6b7280;border-top:1px solid var(--line);padding-top:4px;min-width:150px;display:inline-block}
+.doc .kv>span:nth-child(even),.doc .kv>b{white-space:nowrap}
 /* ---- layouts ---- */
 .doc[data-layout=banner] .hd{background:var(--accent);padding:14px 16px;border-radius:var(--radius)}
 .doc[data-layout=banner] .hd *{color:#fff!important}

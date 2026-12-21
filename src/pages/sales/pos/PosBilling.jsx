@@ -32,6 +32,7 @@ import {
   ArrowRight,
   Maximize2,
   Minimize2,
+  Wallet,
 } from "lucide-react";
 
 import productApi from "../../../services/modules/productApi";
@@ -45,6 +46,7 @@ import ScanSessionPanel from "../../barcode/ScanSessionPanel";
 import useKeyboardWedge from "../../barcode/useKeyboardWedge";
 import { lookupLocal, cacheServerHit } from "../../barcode/barcodeCatalog";
 import UnknownBarcodeModal from "./UnknownBarcodeModal";
+import CounterShiftModal from "./CounterShiftModal";
 import "./PosBilling.css";
 
 /* --------------------------------------------------------------------------
@@ -183,6 +185,7 @@ export default function PosBilling() {
 
   // State: Completed Sale / Thermal Print Modal
   const [savedInvoice, setSavedInvoice] = useState(null);
+  const [showShiftModal, setShowShiftModal] = useState(false);
   const [showPrintModal, setShowPrintModal] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [billNumber, setBillNumber] = useState(() => "POS-" + Math.floor(1000 + Math.random() * 9000));
@@ -1093,6 +1096,16 @@ export default function PosBilling() {
               <kbd className="pos-shortcut-hint">F8</kbd>
             </button>
           )}
+
+          <button
+            type="button"
+            className="pos-btn-icon-subtle"
+            onClick={() => setShowShiftModal(true)}
+            title="Open Counter Shift & Daily Z-Report"
+          >
+            <Wallet size={14} />
+            <span>Shift / Z-Report</span>
+          </button>
 
           <button
             type="button"
@@ -2038,6 +2051,10 @@ export default function PosBilling() {
           }}
         />
       )}
+      <CounterShiftModal
+        isOpen={showShiftModal}
+        onClose={() => setShowShiftModal(false)}
+      />
     </div>
   );
 }

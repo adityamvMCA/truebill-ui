@@ -30,7 +30,10 @@ import Input from "../../components/common/Form/Input";
 import Select from "../../components/common/Form/Select";
 import Textarea from "../../components/common/Form/Textarea";
 import Button from "../../components/common/Form/Button";
+import SupplierRegistration from "../suppliers/SupplierRegistration";
+import ProductModal from "../Products/ProductModal";
 
+import "../../components/common/QuickCreate/QuickCreate.css";
 import "../../styles/invoice-common.css";
 
 const supplierApi = api.suppliers || api.supplier;
@@ -493,6 +496,9 @@ function PurchaseBillForm({ mode = "create", billNumber = "" }) {
   const [reloadKey, setReloadKey] = useState(0);
 
   const [showNotes, setShowNotes] = useState(false);
+
+  const [quickSupplierOpen, setQuickSupplierOpen] = useState(false);
+  const [quickProductOpen, setQuickProductOpen] = useState(false);
 
   const [savingAction, setSavingAction] = useState("");
   const [errors, setErrors] = useState([]);
@@ -1037,7 +1043,18 @@ function PurchaseBillForm({ mode = "create", billNumber = "" }) {
           <main className="doc-main">
             <section className="doc-top">
               <div className="doc-panel doc-party-panel">
-                <h2 className="doc-panel-title">Bill From</h2>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 8 }}>
+                  <h2 className="doc-panel-title" style={{ margin: 0 }}>Bill From</h2>
+                  <button
+                    type="button"
+                    className="quick-add-inline-btn"
+                    disabled={disabled}
+                    onClick={() => setQuickSupplierOpen(true)}
+                  >
+                    <Plus size={13} />
+                    <span>New Supplier</span>
+                  </button>
+                </div>
 
                 <SupplierPicker
                   suppliers={suppliers}
@@ -1358,10 +1375,11 @@ function PurchaseBillForm({ mode = "create", billNumber = "" }) {
                 </table>
               </div>
 
-              <div className="doc-add-item-row">
+              <div className="doc-add-item-row" style={{ display: "flex", gap: 8, alignItems: "stretch" }}>
                 <button
                   type="button"
                   className="doc-dashed-line"
+                  style={{ flex: 1 }}
                   disabled={items.length >= 200}
                   onClick={() =>
                     setItems((previous) => [...previous, newItem()])
@@ -1369,6 +1387,16 @@ function PurchaseBillForm({ mode = "create", billNumber = "" }) {
                 >
                   <Plus size={15} />
                   Add Item
+                </button>
+                <button
+                  type="button"
+                  className="quick-add-inline-btn"
+                  style={{ padding: "0 14px" }}
+                  disabled={disabled || items.length >= 200}
+                  onClick={() => setQuickProductOpen(true)}
+                >
+                  <Plus size={14} />
+                  <span>New Product</span>
                 </button>
               </div>
             </section>
@@ -1466,6 +1494,50 @@ function PurchaseBillForm({ mode = "create", billNumber = "" }) {
           <div className="doc-mobile-actions">{actionButtons}</div>
         </div>
       </form>
+
+      <SupplierRegistration
+        isOpen={quickSupplierOpen}
+        onClose={() => setQuickSupplierOpen(false)}
+        onSave={(saved) => {
+          setSuppliers((prev) => [saved, ...prev]);
+          handleSupplierSelect(saved);
+        }}
+      />
+
+      <ProductModal
+        isOpen={quickProductOpen}
+        onClose={() => setQuickProductOpen(false)}
+        onSave={(created) => {
+          setProducts((prev) => [created, ...prev]);
+          const emptyRow = items.find((it) => !it.productId);
+          if (emptyRow) {
+            setItems((prev) =>
+              prev.map((it) =>
+                it.rowId === emptyRow.rowId
+                  ? {
+                      ...it,
+                      productId: created._id,
+                      unitRate: String(created.purchasePrice ?? 0),
+                      gstRate: form.taxMode === "NONE" ? 0 : (created.gstRate ?? 0),
+                      taxCreditEligible: false,
+                    }
+                  : it,
+              ),
+            );
+          } else if (items.length < 200) {
+            const added = newItem();
+            setItems((prev) => [
+              ...prev,
+              {
+                ...added,
+                productId: created._id,
+                unitRate: String(created.purchasePrice ?? 0),
+                gstRate: form.taxMode === "NONE" ? 0 : (created.gstRate ?? 0),
+              },
+            ]);
+          }
+        }}
+      />
     </div>
   );
 }

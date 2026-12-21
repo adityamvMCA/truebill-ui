@@ -76,7 +76,7 @@ export function buildPurchaseReturnVM(doc = {}) {
 
   const items = rawItems.map((i) => {
     const qty = num(pick(i, ["quantity", "qty", "returnedQty", "returnQuantity"])) || 1;
-    let ratePaise = pick(i, ["ratePaise", "unitPricePaise", "pricePaise"]);
+    let ratePaise = pick(i, ["ratePaise", "unitRatePaise", "unitPricePaise", "pricePaise"]);
     if (ratePaise === undefined) {
       const r = pick(i, ["unitRate", "rate", "price", "unitPrice"]);
       ratePaise = r !== undefined ? Math.round(num(r) * 100) : 0;
@@ -84,9 +84,16 @@ export function buildPurchaseReturnVM(doc = {}) {
       ratePaise = Math.round(num(ratePaise));
     }
 
-    let amountPaise = pick(i, ["amountPaise", "totalPaise", "netAmountPaise", "lineTotalPaise"]);
+    let amountPaise = pick(i, [
+      "taxableAmountPaise",
+      "taxableValuePaise",
+      "amountPaise",
+      "netAmountPaise",
+      "lineTotalPaise",
+      "totalPaise",
+    ]);
     if (amountPaise === undefined) {
-      const a = pick(i, ["amount", "total", "netAmount", "lineTotal"]);
+      const a = pick(i, ["taxableAmount", "amount", "netAmount", "lineTotal", "total"]);
       amountPaise = a !== undefined ? Math.round(num(a) * 100) : Math.round(qty * ratePaise);
     } else {
       amountPaise = Math.round(num(amountPaise));
@@ -331,7 +338,7 @@ export default function PurchaseReturnTemplate({ invoice, templateId, template, 
             <span>{PR_LABELS.returnDate}</span>
             <span>{fmtDate(invoice?.returnDate || invoice?.debitNoteDate)}</span>
             <span>{PR_LABELS.originalBillNo}</span>
-            <b>{invoice?.originalBillNumber || "-"}</b>
+            <b>{invoice?.originalBillNumber || invoice?.billNumber || invoice?.sourceBillNumber || "-"}</b>
             {invoice?.originalBillDate && (
               <>
                 <span>{PR_LABELS.originalBillDate}</span>

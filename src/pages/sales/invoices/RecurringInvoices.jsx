@@ -16,6 +16,8 @@ import EntitySearchPicker from "../../../components/common/EntitySearchPicker/En
 import StatusField from "../../../components/common/StatusField/StatusField";
 import api from "../../../services/api";
 import salesInvoiceApi from "../../../services/modules/salesInvoiceApi";
+import QuickCustomerModal from "../../../components/common/QuickCreate/QuickCustomerModal";
+import ProductModal from "../../Products/ProductModal";
 import { SALES_PATHS, localDate } from "./salesInvoiceUtils";
 
 const customerApi = api.customers || api.customer;
@@ -98,6 +100,8 @@ export default function RecurringInvoices() {
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState("");
   const [showCreate, setShowCreate] = useState(false);
+  const [quickCustomerOpen, setQuickCustomerOpen] = useState(false);
+  const [quickProductOpen, setQuickProductOpen] = useState(false);
 
   const [form, setForm] = useState({
     profileName: "",
@@ -246,7 +250,17 @@ export default function RecurringInvoices() {
             </div>
 
             <div>
-              <label className="form-label">Customer *</label>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6, marginBottom: 4 }}>
+                <label className="form-label" style={{ marginBottom: 0 }}>Customer *</label>
+                <button
+                  type="button"
+                  className="quick-add-inline-btn"
+                  onClick={() => setQuickCustomerOpen(true)}
+                >
+                  <Plus size={12} />
+                  <span>New</span>
+                </button>
+              </div>
               <EntitySearchPicker
                 placeholder="Search customer..."
                 fetchOptions={fetchCustomerOptions}
@@ -295,21 +309,31 @@ export default function RecurringInvoices() {
           </div>
 
           <div>
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 6, gap: 8 }}>
               <label className="form-label" style={{ marginBottom: 0 }}>Items</label>
-              <Button
-                variant="secondary"
-                size="small"
-                icon={Plus}
-                onClick={() =>
-                  setForm((prev) => ({
-                    ...prev,
-                    items: [...prev.items, { ...EMPTY_ITEM }],
-                  }))
-                }
-              >
-                Add Item
-              </Button>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                <button
+                  type="button"
+                  className="quick-add-inline-btn"
+                  onClick={() => setQuickProductOpen(true)}
+                >
+                  <Plus size={12} />
+                  <span>New Product</span>
+                </button>
+                <Button
+                  variant="secondary"
+                  size="small"
+                  icon={Plus}
+                  onClick={() =>
+                    setForm((prev) => ({
+                      ...prev,
+                      items: [...prev.items, { ...EMPTY_ITEM }],
+                    }))
+                  }
+                >
+                  Add Item
+                </Button>
+              </div>
             </div>
 
             {form.items.map((it, idx) => (
@@ -550,6 +574,46 @@ export default function RecurringInvoices() {
           </div>
         )}
       </div>
+
+      <QuickCustomerModal
+        isOpen={quickCustomerOpen}
+        onClose={() => setQuickCustomerOpen(false)}
+        onSave={(created) =>
+          setForm((p) => ({
+            ...p,
+            customerId: created._id,
+            customerLabel: getCustomerLabel(created),
+          }))
+        }
+      />
+
+      <ProductModal
+        isOpen={quickProductOpen}
+        onClose={() => setQuickProductOpen(false)}
+        onSave={(created) => {
+          setForm((prev) => {
+            const emptyIdx = prev.items.findIndex((row) => !row.productId);
+            const filledRow = {
+              productId: created._id,
+              productLabel: getProductLabel(created),
+              quantity: "1",
+              unitRate: String(created.salePrice ?? 0),
+              discountPercent: "0",
+              gstRate: prev.taxMode === "NONE" ? 0 : (created.gstRate ?? 18),
+            };
+            if (emptyIdx >= 0) {
+              return {
+                ...prev,
+                items: prev.items.map((row, idx) => (idx === emptyIdx ? filledRow : row)),
+              };
+            }
+            return {
+              ...prev,
+              items: [...prev.items, filledRow],
+            };
+          });
+        }}
+      />
     </div>
   );
 }

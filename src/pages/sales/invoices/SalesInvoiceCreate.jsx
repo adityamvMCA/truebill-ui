@@ -43,6 +43,8 @@ import { priceListApi } from "../../../services/modules/enterpriseApi";
 import EwayBillPanel from "./EwayBillPanel";
 import EInvoicePanel from "./EInvoicePanel";
 import ScanBarcodeModal from "../../barcode/ScanBarcodeModal";
+import QuickCustomerModal from "../../../components/common/QuickCreate/QuickCustomerModal";
+import ProductModal from "../../Products/ProductModal";
 import { PrintDocument } from "../../../invoice-templates/TemplateManager";
 import ShareInvoiceButton from "./ShareInvoice";
 
@@ -680,6 +682,9 @@ function SalesInvoiceForm({
 
   const [showNotes, setShowNotes] =
     useState(false);
+
+  const [quickCustomerOpen, setQuickCustomerOpen] = useState(false);
+  const [quickProductOpen, setQuickProductOpen] = useState(false);
 
   const [savingAction, setSavingAction] =
     useState("");
@@ -2766,9 +2771,22 @@ function SalesInvoiceForm({
           <main className="doc-main">
             <section className="doc-top">
               <div className="doc-panel doc-party-panel">
-                <h2 className="doc-panel-title">
-                  Bill To
-                </h2>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 8 }}>
+                  <h2 className="doc-panel-title" style={{ margin: 0 }}>
+                    Bill To
+                  </h2>
+                  {!fromOrder && (
+                    <button
+                      type="button"
+                      className="quick-add-inline-btn"
+                      disabled={formDisabled}
+                      onClick={() => setQuickCustomerOpen(true)}
+                    >
+                      <Plus size={13} />
+                      <span>New Customer</span>
+                    </button>
+                  )}
+                </div>
 
                 <EntitySearchPicker
                   label="Customer"
@@ -3427,6 +3445,19 @@ function SalesInvoiceForm({
                   </button>
                   <button
                     type="button"
+                    className="quick-add-inline-btn"
+                    style={{ padding: "0 14px" }}
+                    disabled={
+                      formDisabled ||
+                      items.length >= 200
+                    }
+                    onClick={() => setQuickProductOpen(true)}
+                  >
+                    <Plus size={14} />
+                    <span>New Product</span>
+                  </button>
+                  <button
+                    type="button"
                     className="doc-dashed-line"
                     style={{
                       width: "auto",
@@ -3755,6 +3786,40 @@ function SalesInvoiceForm({
         open={scanOpen}
         onClose={() => setScanOpen(false)}
         onFound={handleBarcodeFound}
+      />
+
+      <QuickCustomerModal
+        isOpen={quickCustomerOpen}
+        onClose={() => setQuickCustomerOpen(false)}
+        onSave={(created) => handleCustomerSelect(created._id, created)}
+      />
+
+      <ProductModal
+        isOpen={quickProductOpen}
+        onClose={() => setQuickProductOpen(false)}
+        onSave={(created) => {
+          setProducts((prev) => [created, ...prev]);
+          const emptyRow = items.find((it) => !it.productId);
+          if (emptyRow) {
+            selectProduct(emptyRow.rowId, created._id, created);
+          } else if (items.length < 200) {
+            const addedRow = newItem();
+            setItems((prev) => [
+              ...prev,
+              {
+                ...addedRow,
+                productId: created._id,
+                productName: created.name || "",
+                productCode: created.productCode || "",
+                productType: created.type || "",
+                unit: created.unit || "",
+                hsnSacCode: created.hsnSacCode || "",
+                unitRate: String(created.salePrice ?? 0),
+                gstRate: form.taxMode === "NONE" ? 0 : (created.gstRate ?? 0),
+              },
+            ]);
+          }
+        }}
       />
     </div>
   );

@@ -1,11 +1,17 @@
-import { useCallback, useEffect, useState } from "react";
-import { FileText, PackageCheck, ReceiptText } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  CheckCircle2,
+  FileText,
+  Loader2,
+  PackageCheck,
+  ReceiptText,
+  ShieldCheck,
+} from "lucide-react";
 import toast from "react-hot-toast";
 
 import Button from "../../../components/common/Form/Button";
 import Input from "../../../components/common/Form/Input";
 import Textarea from "../../../components/common/Form/Textarea";
-import Select from "../../../components/common/Form/Select";
 import BoxModal from "../../../components/common/Modal/BoxModal";
 import EntitySearchPicker from "../../../components/common/EntitySearchPicker/EntitySearchPicker";
 import api from "../../../services/api";
@@ -13,13 +19,43 @@ import api from "../../../services/api";
 import { PrintDocument } from "../../../invoice-templates/TemplateManager";
 import ShareInvoiceButton from "../../../components/common/ShareInvoice/ShareInvoiceButton";
 
-const initialFormData = {
-  invoiceNumber: "",
-  returnDate: new Date().toISOString().slice(0, 10),
-  updateStock: true,
-  notes: "",
-  items: [{ invoiceItemIndex: "0", quantity: "" }],
+import "../../PurchaseReturns/PurchaseReturns.css";
+
+const getLocalDate = () => {
+  const now = new Date();
+  return [
+    now.getFullYear(),
+    String(now.getMonth() + 1).padStart(2, "0"),
+    String(now.getDate()).padStart(2, "0"),
+  ].join("-");
 };
+
+const toDateInput = (value) => {
+  if (!value) return getLocalDate();
+  const text = String(value);
+  if (/^\d{4}-\d{2}-\d{2}/.test(text)) return text.slice(0, 10);
+  const dt = new Date(value);
+  return Number.isNaN(dt.getTime()) ? getLocalDate() : dt.toISOString().slice(0, 10);
+};
+
+const toMilli = (value) => {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n < 0) return 0;
+  return Math.round(n * 1000);
+};
+
+const formatQuantity = (value) => {
+  const n = Number(value || 0);
+  if (!Number.isFinite(n)) return "0";
+  return Number(n.toFixed(3)).toString();
+};
+
+const formatMoney = (paise) =>
+  new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    maximumFractionDigits: 2,
+  }).format((Number(paise) || 0) / 100);
 
 const getErrorMessage = (error) => {
   const data = error?.response?.data;
@@ -49,6 +85,21 @@ const getSavedReturn = (response) =>
   response?.data?.return ||
   response?.data;
 
+const extractInvoice = (response) =>
+  response?.data?.invoice ||
+  response?.data?.data ||
+  (response?.data?._id ? response.data : null) ||
+  (response?._id ? response : null);
+
+const extractReturnsList = (response) =>
+  Array.isArray(response?.data?.data)
+    ? response.data.data
+    : Array.isArray(response?.data?.salesReturns)
+      ? response.data.salesReturns
+      : Array.isArray(response?.data)
+        ? response.data
+        : [];
+
 const parsePickerResponse = (response, key) => {
   const body = response?.data || response;
   const data = Array.isArray(body?.data)
@@ -71,6 +122,29 @@ const parsePickerResponse = (response, key) => {
   };
 };
 
+const computeLinePreviewPaise = (line, qtyInput) => {
+  const qty = Number(qtyInput);
+  const srcQty = Number(line?.quantity || 0);
+  if (!Number.isFinite(qty) || qty <= 0 || srcQty <= 0) return null;
+
+  const scale = (paise) => Math.round(((Number(paise || 0) * qty) / srcQty));
+  const taxablePaise = scale(line.taxableAmountPaise);
+  const cgstPaise = scale(line.cgstAmountPaise);
+  const sgstPaise = scale(line.sgstAmountPaise);
+  const igstPaise = scale(line.igstAmountPaise);
+  const taxPaise = cgstPaise + sgstPaise + igstPaise;
+  const totalPaise = taxablePaise + taxPaise;
+
+  return { taxablePaise, taxPaise, totalPaise };
+};
+
+const initialFormState = () => ({
+  invoiceNumber: "",
+  returnDate: getLocalDate(),
+  updateStock: true,
+  notes: "",
+});
+
 function SalesReturnModal({
   isOpen,
   onClose,
@@ -78,15 +152,23 @@ function SalesReturnModal({
   editData = null,
   mode = "create",
 }) {
-  const [formData, setFormData] = useState(initialFormData);
+  const [formData, setFormData] = useState(initialFormState);
   const [selectedInvoice, setSelectedInvoice] = useState(null);
+  const [lines, setLines] = useState([]);
+  const [loadingInvoice, setLoadingInvoice] = useState(false);
   const [saving, setSaving] = useState(false);
   const [posting, setPosting] = useState(false);
+  const [inlineError, setInlineError] = useState("");
+
+  const abortRef = useRef(null);
 
   const isView = mode === "view";
   const isEdit = mode === "edit";
-  const busy = saving || posting;
-  const canPost = Boolean(editData) && editData.status === "CREATED" && !!getReturnNumber(editData);
+  const busy = saving || posting || loadingInvoice;
+  const canPost =
+    Boolean(editData) &&
+    editData.status === "CREATED" &&
+    Boolean(getReturnNumber(editData));
 
   const fetchInvoiceOptions = useCallback(
     async ({ search, page, limit, signal }) => {
@@ -96,6 +178,7 @@ function SalesReturnModal({
             search,
             page,
             limit,
+            status: "POSTED",
           },
           { signal },
         );
@@ -108,110 +191,259 @@ function SalesReturnModal({
     [],
   );
 
-  const handleSelectInvoice = async (id, invoiceOption) => {
-    if (busy || isEdit || isView) return;
-    if (!id || !invoiceOption) {
-      setFormData((prev) => ({
-        ...prev,
-        invoiceNumber: "",
-      }));
-      setSelectedInvoice(null);
-      return;
-    }
+  const loadInvoiceAndBuildLines = useCallback(
+    async (invNumber, existingReturn = null) => {
+      if (!invNumber) {
+        setSelectedInvoice(null);
+        setLines([]);
+        return;
+      }
 
-    const invNumber = invoiceOption.invoiceNumber || id;
-    setFormData((prev) => ({
-      ...prev,
-      invoiceNumber: invNumber,
-    }));
-    setSelectedInvoice(invoiceOption);
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
 
-    try {
-      let fullInv = invoiceOption;
-      if (!Array.isArray(invoiceOption.items) || invoiceOption.items.length === 0) {
-        const res = await api.sales.getByNumber(invNumber);
-        fullInv = res?.data?.data || res?.data || invoiceOption;
+      try {
+        setLoadingInvoice(true);
+        setInlineError("");
+
+        const [invRes, retRes] = await Promise.all([
+          api.sales.getByNumber(invNumber),
+          api.salesReturn
+            .getAll({
+              invoiceNumber: invNumber,
+              page: 1,
+              limit: 100,
+            })
+            .catch(() => null),
+        ]);
+
+        if (controller.signal.aborted) return;
+
+        const fullInv = extractInvoice(invRes);
+        if (!fullInv || !Array.isArray(fullInv.items)) {
+          throw new Error("Could not load line items for this invoice.");
+        }
+
         setSelectedInvoice(fullInv);
+
+        // Sum prior non-cancelled returned quantities by invoiceItemIndex
+        const currentReturnNo = existingReturn ? getReturnNumber(existingReturn) : "";
+        const alreadyReturnedMilli = new Map();
+        for (const r of extractReturnsList(retRes)) {
+          if (r.status === "CANCELLED") continue;
+          if (currentReturnNo && getReturnNumber(r) === currentReturnNo) continue;
+          for (const it of r.items || []) {
+            const idxKey = Number(it.invoiceItemIndex);
+            alreadyReturnedMilli.set(
+              idxKey,
+              (alreadyReturnedMilli.get(idxKey) || 0) + toMilli(it.quantity),
+            );
+          }
+        }
+
+        // Pre-map existing return items when editing
+        const existingMap = new Map();
+        if (existingReturn && Array.isArray(existingReturn.items)) {
+          for (const it of existingReturn.items) {
+            existingMap.set(Number(it.invoiceItemIndex), String(it.quantity ?? ""));
+          }
+        }
+
+        const prepared = fullInv.items.map((invItem, index) => {
+          const invoicedMilli = toMilli(invItem.quantity);
+          const returnedMilli = alreadyReturnedMilli.get(index) || 0;
+          const remainingMilli = Math.max(0, invoicedMilli - returnedMilli);
+          const existingQty = existingMap.get(index);
+          const selected = existingQty !== undefined;
+
+          return {
+            ...invItem,
+            invoiceItemIndex: index,
+            invoicedMilli,
+            returnedMilli,
+            remainingMilli,
+            selected,
+            returnQuantity: selected
+              ? existingQty
+              : "",
+          };
+        });
+
+        setLines(prepared);
+
+        if (!existingReturn) {
+          const invDateStr = toDateInput(fullInv.invoiceDate);
+          setFormData((prev) => ({
+            ...prev,
+            invoiceNumber: fullInv.invoiceNumber || invNumber,
+            returnDate: prev.returnDate < invDateStr ? invDateStr : prev.returnDate,
+          }));
+        }
+      } catch (err) {
+        if (!controller.signal.aborted) {
+          const msg = getErrorMessage(err);
+          setInlineError(msg);
+          toast.error(msg);
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setLoadingInvoice(false);
+        }
       }
-      if (Array.isArray(fullInv.items) && fullInv.items.length > 0) {
-        setFormData((prev) => ({
-          ...prev,
-          invoiceNumber: invNumber,
-          items: [{ invoiceItemIndex: "0", quantity: "" }],
-        }));
-      }
-    } catch (e) {
-      console.warn("Could not fetch full invoice items:", e);
-    }
-  };
+    },
+    [],
+  );
 
   useEffect(() => {
     if (!isOpen) return;
 
+    setInlineError("");
+    setSelectedInvoice(null);
+    setLines([]);
+
     if (editData) {
+      const invNumber =
+        editData.invoiceNumber || editData.sourceInvoiceNumber || "";
+
       setFormData({
-        invoiceNumber: editData.invoiceNumber || editData.sourceInvoiceNumber || "",
-        returnDate: editData.returnDate
-          ? new Date(editData.returnDate).toISOString().slice(0, 10)
-          : new Date().toISOString().slice(0, 10),
+        invoiceNumber: invNumber,
+        returnDate: toDateInput(editData.returnDate),
         updateStock: editData.updateStock !== false,
         notes: editData.notes || "",
-        items:
-          Array.isArray(editData.items) && editData.items.length
-            ? editData.items.map((item) => ({
-                invoiceItemIndex: String(item.invoiceItemIndex ?? 0),
-                quantity: String(item.quantity ?? ""),
-              }))
-            : [{ invoiceItemIndex: "0", quantity: "" }],
       });
 
+      if (invNumber && !isView) {
+        void loadInvoiceAndBuildLines(invNumber, editData);
+      }
+    } else {
+      setFormData(initialFormState());
+    }
+
+    return () => {
+      abortRef.current?.abort();
+    };
+  }, [editData, isOpen, isView, loadInvoiceAndBuildLines]);
+
+  const handleSelectInvoice = (id, invoiceOption) => {
+    if (saving || posting || isEdit || isView) return;
+
+    if (!id || !invoiceOption) {
+      setFormData((prev) => ({ ...prev, invoiceNumber: "" }));
+      setSelectedInvoice(null);
+      setLines([]);
+      setInlineError("");
       return;
     }
 
-    setFormData({
-      ...initialFormData,
-      returnDate: new Date().toISOString().slice(0, 10),
-      items: [{ invoiceItemIndex: "0", quantity: "" }],
-    });
-  }, [editData, isOpen]);
+    const invNumber = invoiceOption.invoiceNumber || id;
+    setFormData((prev) => ({ ...prev, invoiceNumber: invNumber }));
+    void loadInvoiceAndBuildLines(invNumber, null);
+  };
 
   const handleChange = (event) => {
     const { name, value, type, checked } = event.target;
-
-    setFormData((previous) => ({
-      ...previous,
+    setFormData((prev) => ({
+      ...prev,
       [name]: type === "checkbox" ? checked : value,
     }));
   };
 
-  const handleItemChange = (index, event) => {
-    const { name, value } = event.target;
-
-    setFormData((previous) => ({
-      ...previous,
-      items: previous.items.map((item, itemIndex) =>
-        itemIndex === index ? { ...item, [name]: value } : item,
+  const updateLine = (invoiceItemIndex, updates) => {
+    if (busy || isView) return;
+    setLines((prev) =>
+      prev.map((line) =>
+        line.invoiceItemIndex === invoiceItemIndex
+          ? { ...line, ...updates }
+          : line,
       ),
-    }));
+    );
   };
 
-  const addItem = () => {
-    setFormData((previous) => ({
-      ...previous,
-      items: [...previous.items, { invoiceItemIndex: "0", quantity: "" }],
-    }));
+  const handleToggleLine = (line, checked) => {
+    const defaultQty =
+      line.returnQuantity !== ""
+        ? line.returnQuantity
+        : String(line.remainingMilli / 1000);
+    updateLine(line.invoiceItemIndex, {
+      selected: checked,
+      returnQuantity: checked ? defaultQty : line.returnQuantity,
+    });
   };
 
-  const removeItem = (index) => {
-    setFormData((previous) => ({
-      ...previous,
-      items: previous.items.filter((_, itemIndex) => itemIndex !== index),
-    }));
+  const handleUseAvailable = (line) => {
+    updateLine(line.invoiceItemIndex, {
+      selected: true,
+      returnQuantity: String(line.remainingMilli / 1000),
+    });
   };
+
+  const availableLines = useMemo(
+    () => lines.filter((l) => l.remainingMilli > 0),
+    [lines],
+  );
+
+  const allAvailableSelected =
+    availableLines.length > 0 && availableLines.every((l) => l.selected);
+
+  const toggleSelectAll = () => {
+    if (busy || isView || availableLines.length === 0) return;
+    const nextSelected = !allAvailableSelected;
+    setLines((prev) =>
+      prev.map((line) => {
+        if (line.remainingMilli <= 0) return line;
+        return {
+          ...line,
+          selected: nextSelected,
+          returnQuantity:
+            nextSelected && line.returnQuantity === ""
+              ? String(line.remainingMilli / 1000)
+              : line.returnQuantity,
+        };
+      }),
+    );
+  };
+
+  const preview = useMemo(() => {
+    const selected = lines.filter((l) => l.selected);
+    let taxablePaise = 0;
+    let taxPaise = 0;
+    let totalPaise = 0;
+    const errors = [];
+
+    for (const line of selected) {
+      const qty = Number(line.returnQuantity);
+      if (line.returnQuantity === "" || !Number.isFinite(qty) || qty <= 0) {
+        errors.push(`Enter a valid return quantity for ${line.productName}`);
+        continue;
+      }
+      const maxQty = line.remainingMilli / 1000;
+      if (qty > maxQty + 0.000001) {
+        errors.push(
+          `Return quantity for ${line.productName} cannot exceed available (${formatQuantity(maxQty)})`,
+        );
+        continue;
+      }
+      const p = computeLinePreviewPaise(line, qty);
+      if (p) {
+        taxablePaise += p.taxablePaise;
+        taxPaise += p.taxPaise;
+        totalPaise += p.totalPaise;
+      }
+    }
+
+    return {
+      selectedCount: selected.length,
+      taxablePaise,
+      taxPaise,
+      totalPaise,
+      errors,
+    };
+  }, [lines]);
 
   const validateForm = () => {
     if (!formData.invoiceNumber.trim()) {
-      toast.error("Invoice number is required");
+      toast.error("Select a posted Sales Invoice");
       return false;
     }
 
@@ -220,29 +452,23 @@ function SalesReturnModal({
       return false;
     }
 
-    if (!formData.items.length) {
-      toast.error("Add at least one return item");
+    if (selectedInvoice?.invoiceDate) {
+      const invDate = toDateInput(selectedInvoice.invoiceDate);
+      if (formData.returnDate < invDate) {
+        toast.error(`Return date cannot be before invoice date (${invDate})`);
+        return false;
+      }
+    }
+
+    const chosen = lines.filter((l) => l.selected);
+    if (chosen.length === 0) {
+      toast.error("Select at least one invoice item checkbox to return");
       return false;
     }
 
-    for (let index = 0; index < formData.items.length; index += 1) {
-      const item = formData.items[index];
-      const invoiceItemIndex = Number(item.invoiceItemIndex);
-      const quantity = Number(item.quantity);
-
-      if (
-        item.invoiceItemIndex === "" ||
-        !Number.isInteger(invoiceItemIndex) ||
-        invoiceItemIndex < 0
-      ) {
-        toast.error(`Enter a valid invoice item index on row ${index + 1}`);
-        return false;
-      }
-
-      if (!Number.isFinite(quantity) || quantity <= 0) {
-        toast.error(`Enter a valid return quantity on row ${index + 1}`);
-        return false;
-      }
+    if (preview.errors.length > 0) {
+      toast.error(preview.errors[0]);
+      return false;
     }
 
     return true;
@@ -252,32 +478,41 @@ function SalesReturnModal({
     if (busy || isView || !validateForm()) return;
 
     const returnNumber = getReturnNumber(editData);
-
     if (isEdit && !returnNumber) {
       toast.error("Return number is missing; unable to update");
       return;
     }
 
-    const payload = {
-      invoiceNumber: formData.invoiceNumber.trim(),
+    const returnItems = lines
+      .filter((l) => l.selected)
+      .map((l) => ({
+        invoiceItemIndex: l.invoiceItemIndex,
+        quantity: Number(l.returnQuantity),
+      }));
+
+    const basePayload = {
       returnDate: formData.returnDate,
-      updateStock: formData.updateStock,
-      items: formData.items.map((item) => ({
-        invoiceItemIndex: Number(item.invoiceItemIndex),
-        quantity: Number(item.quantity),
-      })),
+      updateStock: Boolean(formData.updateStock),
+      items: returnItems,
       notes: formData.notes.trim() || null,
     };
 
+    const payload = isEdit
+      ? basePayload
+      : {
+          invoiceNumber: formData.invoiceNumber.trim(),
+          ...basePayload,
+        };
+
     try {
       setSaving(true);
+      setInlineError("");
 
       const response = isEdit
         ? await api.salesReturn.update(returnNumber, payload)
         : await api.salesReturn.create(payload);
 
       const savedReturn = getSavedReturn(response);
-
       if (!savedReturn || typeof savedReturn !== "object") {
         throw new Error("Sales return was not returned by the server");
       }
@@ -292,7 +527,9 @@ function SalesReturnModal({
       onClose?.();
     } catch (error) {
       console.error("Unable to save sales return:", error);
-      toast.error(getErrorMessage(error));
+      const msg = getErrorMessage(error);
+      setInlineError(msg);
+      toast.error(msg);
     } finally {
       setSaving(false);
     }
@@ -302,25 +539,20 @@ function SalesReturnModal({
     if (busy || !canPost) return;
 
     const returnNumber = getReturnNumber(editData);
-
     const confirmed = window.confirm(
       `Post sales return ${returnNumber}? This creates the accounting journal and cannot be edited or deleted afterwards.`,
     );
-
     if (!confirmed) return;
 
     try {
       setPosting(true);
-
       const response = await api.salesReturn.post(returnNumber);
       const postedReturn = getSavedReturn(response);
-
       if (!postedReturn || typeof postedReturn !== "object") {
         throw new Error("Posted sales return was not returned by the server");
       }
 
       toast.success("Sales return posted successfully");
-
       onSave?.(postedReturn, true);
       onClose?.();
     } catch (error) {
@@ -332,17 +564,15 @@ function SalesReturnModal({
   };
 
   const footer = (
-    <>
-      <Button
-        type="button"
-        variant="secondary"
-        onClick={onClose}
-        disabled={busy}
-      >
-        {isView ? "Close" : "Cancel"}
-      </Button>
+    <div className="pr-modal-footer">
+      <span className="pr-footer-note">
+        <ShieldCheck size={15} />
+        {isView
+          ? "View return details and credit note"
+          : "Check the items and enter quantities to return"}
+      </span>
 
-      <div className="box-modal-footer-actions">
+      <div className="pr-footer-actions">
         {isView && editData && (
           <>
             <PrintDocument
@@ -356,6 +586,15 @@ function SalesReturnModal({
             />
           </>
         )}
+
+        <Button
+          type="button"
+          variant="secondary"
+          onClick={onClose}
+          disabled={saving || posting}
+        >
+          {isView ? "Close" : "Cancel"}
+        </Button>
 
         {canPost && (
           <Button
@@ -375,13 +614,13 @@ function SalesReturnModal({
             variant="primary"
             onClick={handleSave}
             loading={saving}
-            disabled={busy}
+            disabled={busy || preview.selectedCount === 0}
           >
             {saving ? "Saving..." : isEdit ? "Update Return" : "Create Return"}
           </Button>
         )}
       </div>
-    </>
+    </div>
   );
 
   return (
@@ -397,245 +636,430 @@ function SalesReturnModal({
       }
       subtitle={
         isView
-          ? "Review sales return and item information"
+          ? "Review returned items, tax adjustments, and credit note"
           : isEdit
-            ? "Update the sales return details"
-            : "Create a return against an existing sales invoice"
+            ? "Update selected return items, quantities, or date"
+            : "Select a posted sales invoice and check the items to return"
       }
-      width="1000px"
+      width="min(1080px, calc(100vw - 24px))"
       footer={footer}
     >
-      <div className="box-modal-section">
-        <div className="box-modal-section-header">
-          <div className="box-modal-section-icon">
-            <ReceiptText size={17} />
+      <div className="pr-modal-content">
+        {inlineError && (
+          <div className="pr-notice pr-notice--error" role="alert" style={{ marginBottom: 14 }}>
+            <div>
+              <strong>Unable to complete request</strong>
+              <p>{inlineError}</p>
+            </div>
+          </div>
+        )}
+
+        {/* Section 1: Invoice & Return Metadata */}
+        <section className="pr-panel">
+          <div className="box-modal-section-header">
+            <div className="box-modal-section-icon">
+              <ReceiptText size={17} />
+            </div>
+            <div className="box-modal-section-header-content">
+              <h3>Return Information</h3>
+              <p>Select posted sales invoice and return date</p>
+            </div>
           </div>
 
-          <div className="box-modal-section-header-content">
-            <h3>Return Information</h3>
-            <p>Invoice reference and return date</p>
-          </div>
-        </div>
-
-        <div className="box-modal-form-grid">
-          {editData && (
-            <Input
-              label="Return Number"
-              name="returnNumber"
-              value={getReturnNumber(editData)}
-              disabled
-            />
-          )}
-
-          {isView || isEdit ? (
-            <Input
-              label="Sales Invoice Number"
-              name="invoiceNumber"
-              value={formData.invoiceNumber}
-              disabled
-            />
-          ) : (
-            <EntitySearchPicker
-              label="Sales Invoice"
-              placeholder="Search and select Sales Invoice..."
-              fetchOptions={fetchInvoiceOptions}
-              getOptionId={(inv) => inv?.invoiceNumber || String(inv?._id || "")}
-              getOptionLabel={(inv) =>
-                inv ? `${inv.invoiceNumber} — ${inv.customerName || inv.customer?.name || inv.partyName || "Customer"}` : ""
-              }
-              getOptionSubtitle={(inv) =>
-                inv
-                  ? `Date: ${inv.invoiceDate ? new Date(inv.invoiceDate).toLocaleDateString("en-IN") : "N/A"} · Total: ₹${(
-                      (inv.totalAmountPaise || inv.totalAmount || 0) /
-                      (inv.totalAmountPaise ? 100 : 1)
-                    ).toFixed(2)} · Status: ${inv.status || ""}`
-                  : ""
-              }
-              selectedIds={formData.invoiceNumber ? [formData.invoiceNumber] : []}
-              selectedLabel={
-                formData.invoiceNumber
-                  ? selectedInvoice?.invoiceNumber === formData.invoiceNumber
-                    ? `${selectedInvoice.invoiceNumber} — ${selectedInvoice.customerName || selectedInvoice.customer?.name || "Customer"}`
-                    : formData.invoiceNumber
-                  : ""
-              }
-              onToggle={handleSelectInvoice}
-              multiple={false}
-              disabled={busy}
-              emptyMessage="No matching sales invoices found."
-            />
-          )}
-
-          <Input
-            label="Return Date"
-            name="returnDate"
-            type="date"
-            value={formData.returnDate}
-            onChange={handleChange}
-            required
-            disabled={busy || isView}
-          />
-
-          {editData && (
-            <Input
-              label="Status"
-              name="status"
-              value={editData.status || "CREATED"}
-              disabled
-            />
-          )}
-        </div>
-
-        <div style={{ marginTop: 16 }}>
-          <label
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 9,
-              fontSize: 14,
-              cursor: isView || busy ? "default" : "pointer",
-            }}
-          >
-            <input
-              type="checkbox"
-              name="updateStock"
-              checked={formData.updateStock}
-              onChange={handleChange}
-              disabled={busy || isView}
-            />
-            Update stock for returned items
-          </label>
-        </div>
-      </div>
-
-      <div className="box-modal-section">
-        <div className="box-modal-section-header">
-          <div className="box-modal-section-icon">
-            <PackageCheck size={17} />
-          </div>
-
-          <div className="box-modal-section-header-content">
-            <h3>Return Items</h3>
-            <p>Specify the original invoice item and return quantity</p>
-          </div>
-        </div>
-
-        <p
-          style={{
-            fontSize: 12,
-            color: "var(--text-secondary)",
-            margin: "0 0 14px",
-          }}
-        >
-          {selectedInvoice?.items?.length
-            ? `Select an item from ${selectedInvoice.items.length} invoice line items (${selectedInvoice.invoiceNumber})`
-            : "Select a sales invoice above to pick from its line items, or enter the item index starting at 0."}
-        </p>
-
-        {formData.items.map((item, index) => (
-          <div
-            key={index}
-            className="box-modal-form-grid"
-            style={{
-              marginBottom: 14,
-              alignItems: "end",
-            }}
-          >
-            {selectedInvoice?.items?.length ? (
-              <Select
-                label="Invoice Item"
-                name="invoiceItemIndex"
-                value={item.invoiceItemIndex}
-                onChange={(event) => handleItemChange(index, event)}
-                required
-                disabled={busy || isView}
-              >
-                {selectedInvoice.items.map((invItem, i) => (
-                  <option key={i} value={String(i)}>
-                    #{i}: {invItem.productName || invItem.name || `Item ${i + 1}`} (Invoiced: {invItem.quantity ?? 1})
-                  </option>
-                ))}
-              </Select>
-            ) : (
+          <div className="box-modal-form-grid">
+            {editData && (
               <Input
-                label="Invoice Item Index"
-                name="invoiceItemIndex"
-                type="number"
-                min="0"
-                step="1"
-                value={item.invoiceItemIndex}
-                onChange={(event) => handleItemChange(index, event)}
-                required
-                disabled={busy || isView}
+                label="Return Number"
+                name="returnNumber"
+                value={getReturnNumber(editData)}
+                disabled
+              />
+            )}
+
+            {isView || isEdit ? (
+              <Input
+                label="Sales Invoice Number"
+                name="invoiceNumber"
+                value={formData.invoiceNumber}
+                disabled
+              />
+            ) : (
+              <EntitySearchPicker
+                label="Sales Invoice"
+                placeholder="Search posted Sales Invoice..."
+                fetchOptions={fetchInvoiceOptions}
+                getOptionId={(inv) => inv?.invoiceNumber || String(inv?._id || "")}
+                getOptionLabel={(inv) =>
+                  inv
+                    ? `${inv.invoiceNumber} — ${inv.customerName || inv.customer?.name || inv.partyName || "Customer"}`
+                    : ""
+                }
+                getOptionSubtitle={(inv) =>
+                  inv
+                    ? `Date: ${inv.invoiceDate ? new Date(inv.invoiceDate).toLocaleDateString("en-IN") : "N/A"} · Total: ${formatMoney(inv.totalAmountPaise ?? Number(inv.totalAmount || 0) * 100)}`
+                    : ""
+                }
+                selectedIds={formData.invoiceNumber ? [formData.invoiceNumber] : []}
+                selectedLabel={
+                  formData.invoiceNumber
+                    ? selectedInvoice?.invoiceNumber === formData.invoiceNumber
+                      ? `${selectedInvoice.invoiceNumber} — ${selectedInvoice.customerName || "Customer"}`
+                      : formData.invoiceNumber
+                    : ""
+                }
+                onToggle={handleSelectInvoice}
+                multiple={false}
+                disabled={saving || posting}
+                emptyMessage="No posted sales invoices found."
               />
             )}
 
             <Input
-              label="Return Quantity"
-              name="quantity"
-              type="number"
-              min="0.000001"
-              step="any"
-              value={item.quantity}
-              onChange={(event) => handleItemChange(index, event)}
-              placeholder="Enter quantity"
+              label="Return Date"
+              name="returnDate"
+              type="date"
+              min={
+                selectedInvoice?.invoiceDate
+                  ? toDateInput(selectedInvoice.invoiceDate)
+                  : undefined
+              }
+              value={formData.returnDate}
+              onChange={handleChange}
               required
               disabled={busy || isView}
             />
 
-            {!isView && (
-              <div>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  onClick={() => removeItem(index)}
-                  disabled={busy || formData.items.length === 1}
-                >
-                  Remove
-                </Button>
-              </div>
+            {editData && (
+              <Input
+                label="Status"
+                name="status"
+                value={editData.status || "CREATED"}
+                disabled
+              />
             )}
           </div>
-        ))}
 
-        {!isView && (
-          <Button
-            type="button"
-            variant="secondary"
-            onClick={addItem}
-            disabled={busy}
-          >
-            Add Return Item
-          </Button>
+          {selectedInvoice && !isView && (
+            <div className="pr-source-card" style={{ marginTop: 14 }}>
+              <div>
+                <CheckCircle2 size={19} />
+                <div className="pr-source-copy">
+                  <strong>{selectedInvoice.customerName || "Customer"}</strong>
+                  <span>
+                    {selectedInvoice.invoiceNumber} ·{" "}
+                    {selectedInvoice.invoiceDate
+                      ? new Date(selectedInvoice.invoiceDate).toLocaleDateString("en-IN")
+                      : ""}{" "}
+                    · {selectedInvoice.taxMode || "NONE"}
+                  </span>
+                </div>
+              </div>
+
+              <div className="pr-source-amount">
+                <span>Invoice Total</span>
+                <strong>{formatMoney(selectedInvoice.totalAmountPaise)}</strong>
+              </div>
+            </div>
+          )}
+
+          <div style={{ marginTop: 14 }}>
+            <label
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 9,
+                fontSize: 14,
+                cursor: isView || busy ? "default" : "pointer",
+              }}
+            >
+              <input
+                type="checkbox"
+                name="updateStock"
+                checked={formData.updateStock}
+                onChange={handleChange}
+                disabled={busy || isView}
+              />
+              Update stock (add returned quantity back to inventory)
+            </label>
+          </div>
+        </section>
+
+        {/* Section 2: View Mode Items vs Checkbox Selection */}
+        {isView && editData ? (
+          <section className="pr-panel">
+            <div className="box-modal-section-header">
+              <div className="box-modal-section-icon">
+                <PackageCheck size={17} />
+              </div>
+              <div className="box-modal-section-header-content">
+                <h3>Returned Items</h3>
+                <p>
+                  Customer: {editData.customerName || "—"} · Source Invoice:{" "}
+                  {editData.sourceInvoiceNumber || editData.invoiceNumber || "—"}
+                </p>
+              </div>
+            </div>
+
+            <div className="pr-item-list">
+              {(editData.items || []).map((item, idx) => (
+                <div key={idx} className="pr-item-card">
+                  <div className="pr-item-main">
+                    <div className="pr-product-copy">
+                      <strong>{item.productName || `Item #${item.invoiceItemIndex}`}</strong>
+                      <span>
+                        {[item.productCode, item.unit].filter(Boolean).join(" · ") ||
+                          `Line #${item.invoiceItemIndex}`}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="pr-quantity-summary">
+                    <div>
+                      <span>Return Qty</span>
+                      <strong>{formatQuantity(item.quantity)}</strong>
+                    </div>
+                    <div>
+                      <span>Rate</span>
+                      <strong>{formatMoney(item.unitRatePaise)}</strong>
+                    </div>
+                    <div>
+                      <span>GST</span>
+                      <strong>{item.gstRate ?? 0}%</strong>
+                    </div>
+                  </div>
+                  <div className="pr-line-total">
+                    <span>Line Total</span>
+                    <strong>{formatMoney(item.totalAmountPaise)}</strong>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="pr-total-banner" style={{ marginTop: 14 }}>
+              <div>
+                <span>Total Sales Return (Credit Note)</span>
+                <p>
+                  Taxable: {formatMoney(editData.taxableAmountPaise)} · Tax:{" "}
+                  {formatMoney(
+                    (editData.cgstAmountPaise || 0) +
+                      (editData.sgstAmountPaise || 0) +
+                      (editData.igstAmountPaise || 0),
+                  )}
+                </p>
+              </div>
+              <strong>{formatMoney(editData.totalAmountPaise)}</strong>
+            </div>
+          </section>
+        ) : (
+          <section className="pr-panel">
+            <div className="pr-items-heading">
+              <div className="box-modal-section-header" style={{ marginBottom: 0 }}>
+                <div className="box-modal-section-icon">
+                  <PackageCheck size={17} />
+                </div>
+                <div className="box-modal-section-header-content">
+                  <h3>Select Return Items</h3>
+                  <p>
+                    {selectedInvoice
+                      ? "Check the items being returned and adjust quantities"
+                      : "Select a posted Sales Invoice above to load its line items"}
+                  </p>
+                </div>
+              </div>
+
+              {selectedInvoice && availableLines.length > 0 && (
+                <button
+                  type="button"
+                  className="pr-text-button"
+                  onClick={toggleSelectAll}
+                  disabled={busy}
+                >
+                  {allAvailableSelected ? "Clear selection" : "Select all available"}
+                </button>
+              )}
+            </div>
+
+            {loadingInvoice ? (
+              <div className="pr-loading-state">
+                <Loader2 className="pr-spin" size={26} />
+                <span>Loading invoice items...</span>
+              </div>
+            ) : !selectedInvoice ? (
+              <div
+                style={{
+                  padding: "20px 14px",
+                  borderRadius: 10,
+                  border: "1px dashed var(--border-color, #cbd5e1)",
+                  textAlign: "center",
+                  color: "var(--text-secondary, #64748b)",
+                  fontSize: 13,
+                  marginTop: 12,
+                }}
+              >
+                Pick a posted Sales Invoice above — all line items with checkboxes will appear here automatically.
+              </div>
+            ) : lines.length === 0 ? (
+              <div style={{ padding: 16, fontSize: 13, color: "var(--text-secondary)" }}>
+                No items found on this invoice.
+              </div>
+            ) : (
+              <>
+                <div className="pr-item-list" style={{ marginTop: 14 }}>
+                  {lines.map((line) => {
+                    const unavailable = line.remainingMilli <= 0;
+                    const linePreview =
+                      line.selected && line.returnQuantity !== ""
+                        ? computeLinePreviewPaise(line, line.returnQuantity)
+                        : null;
+
+                    return (
+                      <div
+                        key={line.invoiceItemIndex}
+                        className={[
+                          "pr-item-card",
+                          line.selected ? "pr-item-card--selected" : "",
+                          unavailable ? "pr-item-card--disabled" : "",
+                        ].join(" ")}
+                      >
+                        <div className="pr-item-main">
+                          <input
+                            type="checkbox"
+                            aria-label={`Return ${line.productName}`}
+                            checked={line.selected}
+                            disabled={busy || unavailable}
+                            onChange={(e) => handleToggleLine(line, e.target.checked)}
+                          />
+
+                          <div className="pr-product-copy">
+                            <strong>{line.productName || `Item #${line.invoiceItemIndex + 1}`}</strong>
+                            <span>
+                              {[
+                                line.productCode,
+                                line.unit,
+                                `Rate: ${formatMoney(line.unitRatePaise)}`,
+                                `GST ${line.gstRate ?? 0}%`,
+                              ]
+                                .filter(Boolean)
+                                .join(" · ")}
+                            </span>
+                            <span className="pr-item-stock-note">
+                              {formData.updateStock && line.trackInventory
+                                ? "Inventory will increase on post"
+                                : "Accounting credit only"}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="pr-quantity-summary">
+                          <div>
+                            <span>Invoiced</span>
+                            <strong>{formatQuantity(line.invoicedMilli / 1000)}</strong>
+                          </div>
+                          <div>
+                            <span>Returned</span>
+                            <strong>{formatQuantity(line.returnedMilli / 1000)}</strong>
+                          </div>
+                          <div className="pr-available">
+                            <span>Available</span>
+                            <strong>{formatQuantity(line.remainingMilli / 1000)}</strong>
+                          </div>
+                        </div>
+
+                        <div className="pr-item-entry">
+                          <Input
+                            label="Return Qty"
+                            type="number"
+                            min="0.001"
+                            max={line.remainingMilli / 1000}
+                            step="any"
+                            value={line.returnQuantity}
+                            onChange={(e) =>
+                              updateLine(line.invoiceItemIndex, {
+                                selected: true,
+                                returnQuantity: e.target.value,
+                              })
+                            }
+                            placeholder="0"
+                            disabled={busy || unavailable || !line.selected}
+                          />
+
+                          <button
+                            type="button"
+                            className="pr-text-button"
+                            onClick={() => handleUseAvailable(line)}
+                            disabled={busy || unavailable}
+                          >
+                            Use available
+                          </button>
+                        </div>
+
+                        <div className="pr-line-total">
+                          <span>Return value</span>
+                          <strong>
+                            {linePreview ? formatMoney(linePreview.totalPaise) : "—"}
+                          </strong>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {preview.errors.length > 0 && (
+                  <div className="pr-field-error" role="alert">
+                    {preview.errors[0]}
+                  </div>
+                )}
+
+                <div className="pr-totals-card" style={{ marginTop: 14 }}>
+                  <h4>Return Summary</h4>
+                  <div className="pr-summary-row">
+                    <span>Selected items</span>
+                    <strong>{preview.selectedCount}</strong>
+                  </div>
+                  <div className="pr-summary-row">
+                    <span>Taxable adjustment</span>
+                    <strong>{formatMoney(preview.taxablePaise)}</strong>
+                  </div>
+                  <div className="pr-summary-row">
+                    <span>GST adjustment</span>
+                    <strong>{formatMoney(preview.taxPaise)}</strong>
+                  </div>
+                  <div className="pr-summary-total">
+                    <span>Estimated Credit Note Total</span>
+                    <strong>{formatMoney(preview.totalPaise)}</strong>
+                  </div>
+                </div>
+              </>
+            )}
+          </section>
         )}
-      </div>
 
-      <div className="box-modal-section">
-        <div className="box-modal-section-header">
-          <div className="box-modal-section-icon">
-            <FileText size={17} />
+        {/* Section 3: Notes */}
+        <section className="pr-panel">
+          <div className="box-modal-section-header">
+            <div className="box-modal-section-icon">
+              <FileText size={17} />
+            </div>
+            <div className="box-modal-section-header-content">
+              <h3>Additional Information</h3>
+              <p>Return notes and special instructions</p>
+            </div>
           </div>
 
-          <div className="box-modal-section-header-content">
-            <h3>Additional Information</h3>
-            <p>Return notes and special instructions</p>
+          <div className="box-modal-form-grid">
+            <div className="box-modal-form-full">
+              <Textarea
+                label="Notes"
+                name="notes"
+                value={formData.notes}
+                onChange={handleChange}
+                placeholder="Enter return notes..."
+                rows={3}
+                maxLength={500}
+                disabled={busy || isView}
+              />
+            </div>
           </div>
-        </div>
-
-        <div className="box-modal-form-grid">
-          <div className="box-modal-form-full">
-            <Textarea
-              label="Notes"
-              name="notes"
-              value={formData.notes}
-              onChange={handleChange}
-              placeholder="Enter return notes..."
-              rows={4}
-              maxLength={500}
-              disabled={busy || isView}
-            />
-          </div>
-        </div>
+        </section>
       </div>
     </BoxModal>
   );
