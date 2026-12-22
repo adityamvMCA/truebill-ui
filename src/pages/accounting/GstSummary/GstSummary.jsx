@@ -1645,10 +1645,13 @@ function GstSummary() {
 
               <button
                 type="button"
+                className="dl-page-nav-btn"
+                aria-label="Previous page"
                 onClick={() => setPage((previous) => Math.max(previous - 1, 1))}
                 disabled={pagination.page <= 1}
               >
                 <ChevronLeft size={14} />
+                <span>Prev</span>
               </button>
 
               {getPageNumbers(pagination.page, pagination.totalPages).map(
@@ -1666,6 +1669,8 @@ function GstSummary() {
 
               <button
                 type="button"
+                className="dl-page-nav-btn"
+                aria-label="Next page"
                 onClick={() =>
                   setPage((previous) =>
                     Math.min(previous + 1, pagination.totalPages),
@@ -1673,6 +1678,7 @@ function GstSummary() {
                 }
                 disabled={pagination.page >= pagination.totalPages}
               >
+                <span>Next</span>
                 <ChevronRight size={14} />
               </button>
 

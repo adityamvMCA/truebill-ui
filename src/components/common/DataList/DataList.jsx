@@ -1877,12 +1877,15 @@ const getQuickFilterCount = (filter) => {
             <div className="dl-pagination-buttons">
               <button
                 type="button"
+                className="dl-page-nav-btn"
+                aria-label="Previous page"
                 disabled={currentPage === 1}
                 onClick={() =>
                   changePage(currentPage - 1)
                 }
               >
                 <ChevronLeft size={16} />
+                <span>Prev</span>
               </button>
 
               {getPageNumbers(
@@ -1905,6 +1908,8 @@ const getQuickFilterCount = (filter) => {
 
               <button
                 type="button"
+                className="dl-page-nav-btn"
+                aria-label="Next page"
                 disabled={
                   currentPage === totalPages
                 }
@@ -1912,6 +1917,7 @@ const getQuickFilterCount = (filter) => {
                   changePage(currentPage + 1)
                 }
               >
+                <span>Next</span>
                 <ChevronRight size={16} />
               </button>
             </div>

@@ -15,20 +15,25 @@ import {
   Save,
   StickyNote,
   Trash2,
+  UserPlus,
 } from "lucide-react";
 
 import toast from "react-hot-toast";
 
 import api from "../../services/api";
-import routes from "../../config/routes";
+import routes, { buildRoute } from "../../config/routes";
 
 import Input from "../../components/common/Form/Input";
 import Select from "../../components/common/Form/Select";
 import Textarea from "../../components/common/Form/Textarea";
 import Button from "../../components/common/Form/Button";
+import SupplierRegistration from "../suppliers/SupplierRegistration";
+import ProductModal from "../Products/ProductModal";
 
 import EntitySearchPicker from "../../components/common/EntitySearchPicker/EntitySearchPicker";
 import useKeyboardOpen from "../../hooks/useKeyboardOpen";
+
+import "../../components/common/QuickCreate/QuickCreate.css";
 
 import {
   GST_RATES,
@@ -364,6 +369,11 @@ function PurchaseBillCreate1() {
 
   const [sourceListError, setSourceListError] =
     useState("");
+
+  const [quickSupplierOpen, setQuickSupplierOpen] =
+    useState(false);
+  const [quickProductOpen, setQuickProductOpen] =
+    useState(false);
 
   const submitLock = useRef(false);
   const sourceLock = useRef(false);
@@ -1404,9 +1414,12 @@ function PurchaseBillCreate1() {
       `${savedBill.billNumber} created and posted successfully`,
     );
 
-    navigate(routes.purchase.invoices, {
-      replace: true,
-    });
+    navigate(
+      buildRoute(routes.purchase.viewInvoice, {
+        billNumber: encodeURIComponent(savedBill.billNumber),
+      }),
+      { replace: true },
+    );
   };
 
   const exitPage = () => {
@@ -1552,9 +1565,29 @@ function PurchaseBillCreate1() {
           <main className="doc-main">
             <section className="doc-top">
               <div className="doc-panel doc-party-panel">
-                <h2 className="doc-panel-title">
-                  Bill From
-                </h2>
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: 8,
+                    marginBottom: 8,
+                  }}
+                >
+                  <h2 className="doc-panel-title" style={{ margin: 0 }}>
+                    Bill From
+                  </h2>
+
+                  <button
+                    type="button"
+                    className="quick-add-inline-btn"
+                    disabled={disabled || linkedToReceipt}
+                    onClick={() => setQuickSupplierOpen(true)}
+                  >
+                    <UserPlus size={14} />
+                    <span>+ New Supplier</span>
+                  </button>
+                </div>
 
                 <EntitySearchPicker
                   label="Supplier"
@@ -2073,10 +2106,11 @@ function PurchaseBillCreate1() {
                 </table>
               </div>
 
-              <div className="doc-add-item-row">
+              <div className="doc-add-item-row" style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
                 <button
                   type="button"
                   className="doc-dashed-line"
+                  style={{ flex: 1, minWidth: 160 }}
                   disabled={
                     disabled ||
                     items.length >= 200 ||
@@ -2086,6 +2120,20 @@ function PurchaseBillCreate1() {
                 >
                   <Plus size={15} />
                   Add Item
+                </button>
+
+                <button
+                  type="button"
+                  className="quick-add-inline-btn"
+                  disabled={
+                    disabled ||
+                    items.length >= 200 ||
+                    linkedToReceipt
+                  }
+                  onClick={() => setQuickProductOpen(true)}
+                >
+                  <Plus size={14} />
+                  <span>+ New Product</span>
                 </button>
               </div>
             </section>
@@ -2212,6 +2260,51 @@ function PurchaseBillCreate1() {
           </div>
         </div>
       </form>
+
+      <SupplierRegistration
+        isOpen={quickSupplierOpen}
+        onClose={() => setQuickSupplierOpen(false)}
+        onSave={(saved) => {
+          if (saved?._id) {
+            selectSupplier(saved._id, saved);
+          }
+        }}
+      />
+
+      <ProductModal
+        isOpen={quickProductOpen}
+        onClose={() => setQuickProductOpen(false)}
+        onSave={(created) => {
+          if (!created?._id) return;
+          setProductCache((previous) => ({
+            ...previous,
+            [String(created._id)]: created,
+          }));
+          const emptyRow = items.find((item) => !item.productId);
+          if (emptyRow) {
+            selectProduct(emptyRow.rowId, created._id, created);
+          } else if (items.length < 200) {
+            const added = newItem();
+            setItems((previous) => [
+              ...previous,
+              {
+                ...added,
+                productId: String(created._id),
+                productName: created.name || "",
+                productCode: created.productCode || "",
+                productType: created.type || "",
+                unit: created.unit || "",
+                hsnSacCode: created.hsnSacCode || "",
+                unitRate: String(created.purchasePrice ?? 0),
+                gstRate:
+                  form.taxMode === "NONE" ? 0 : (created.gstRate ?? 0),
+                taxCreditEligible: false,
+              },
+            ]);
+            setErrors([]);
+          }
+        }}
+      />
     </div>
   );
 }

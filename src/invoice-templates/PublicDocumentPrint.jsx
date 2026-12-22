@@ -114,6 +114,12 @@ export default function PublicDocumentPrint() {
   const token = String(rawToken)
     .replace(/^(?:\{\{\d+\}\}|%7B%7B\d+%7D%7D)+/i, "")
     .trim();
+  const searchParams =
+    typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
+  const isPdfRender =
+    searchParams?.get("render") === "pdf" ||
+    searchParams?.get("embed") === "1" ||
+    (typeof navigator !== "undefined" && Boolean(navigator.webdriver));
   const [data, setData] = useState(null);
   const ref = useRef(null);
 
@@ -183,20 +189,54 @@ export default function PublicDocumentPrint() {
   const docNum =
     data.document?.invoiceNumber ||
     data.document?.billNumber ||
+    data.document?.deliveryNoteNumber ||
+    data.document?.orderNumber ||
+    data.document?.quotationNumber ||
     data.document?.returnNumber ||
     data.document?.receiptNumber ||
+    data.document?.paymentNumber ||
+    data.document?.noteNumber ||
+    data.document?.expenseNumber ||
+    data.document?.requisitionNumber ||
+    data.document?.rfqNumber ||
     "";
 
-  const kindLabel =
-    data.printKind === "invoice"
-      ? "Sales Invoice"
-      : data.printKind === "purchaseBill"
-        ? "Purchase Bill"
-        : data.printKind === "delivery"
-          ? "Delivery Note"
-          : data.printKind === "eway"
-            ? "E-Way Bill"
-            : data.printKind;
+  const KIND_LABELS = {
+    invoice: "Sales Invoice",
+    purchaseBill: "Purchase Bill",
+    delivery: "Delivery Note",
+    eway: "E-Way Bill",
+    salesOrder: "Sales Order",
+    salesQuotation: "Sales Quotation",
+    salesReturn: "Sales Return",
+    purchaseReturn: "Purchase Return",
+    goodsReceipt: "Goods Receipt",
+    purchaseOrder: "Purchase Order",
+    customerReceipt: "Customer Receipt",
+    supplierPayment: "Supplier Payment Voucher",
+    accountingNote: data.document?.noteType === "DEBIT_NOTE" ? "Debit Note" : "Credit Note",
+    expense: "Expense Voucher",
+    purchaseRequisition: "Purchase Requisition",
+    purchaseRfq: "Purchase RFQ",
+    supplierQuotation: "Supplier Quotation",
+  };
+  const kindLabel = KIND_LABELS[data.printKind] || data.printKind;
+
+  if (isPdfRender) {
+    return (
+      <div className="public-doc-pdf-root" style={{ margin: 0, padding: 0, background: "#ffffff" }}>
+        <div ref={ref} style={{ margin: 0, background: "#ffffff" }}>
+          <Guard>
+            <Doc
+              invoice={data.document}
+              templateId={data.templateId || getLocalSelectedTemplate(data.printKind)}
+              company={data.company}
+            />
+          </Guard>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="public-doc-container" style={{ margin: 0, padding: 0, background: "#f8fafc", minHeight: "100vh" }}>

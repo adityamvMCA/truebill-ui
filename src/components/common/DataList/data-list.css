@@ -702,21 +702,32 @@
 
 .dl-pagination-buttons {
   display: flex;
-  gap: 4px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
 }
 
 .dl-pagination-buttons button {
   min-width: 30px;
   height: 30px;
-  padding: 0 7px;
-  display: flex;
+  padding: 0 8px;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 4px;
   border: 1px solid var(--border-color);
   border-radius: 6px;
   background: var(--card-bg);
   color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
   cursor: pointer;
+}
+
+.dl-pagination-buttons button.dl-page-nav-btn {
+  padding: 0 10px;
+  font-weight: 600;
 }
 
 .dl-pagination-buttons button:hover:not(:disabled) {
@@ -917,7 +928,8 @@
   .dl-pagination-buttons {
     width: 100%;
     justify-content: flex-end;
-    overflow-x: auto;
+    flex-wrap: wrap;
+    gap: 6px;
   }
 
   /*

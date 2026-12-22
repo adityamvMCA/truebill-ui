@@ -1429,8 +1429,8 @@ function CustomerReceiptsList() {
               invoiceNumber={row.receiptNumber}
               invoice={row}
               fetchInvoice={async (num) => {
-                const res = await api.customerReceipt.getByNumber(num);
-                return res?.data?.data || res?.data || row;
+                const res = await api.customerReceipts.getByNumber(num);
+                return res?.data?.receipt || res?.data?.data || res?.data || row;
               }}
               kind="customerReceipt"
             />

@@ -1139,7 +1139,7 @@ function PurchaseBillsList() {
               className="sip-cell"
               onClick={(event) => event.stopPropagation()}
             >
-              <ShareInvoiceButton row={row} />
+              <ShareInvoiceButton row={row} docType="purchaseBill" />
             </div>
           ),
       },

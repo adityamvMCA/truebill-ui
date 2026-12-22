@@ -316,12 +316,14 @@ export default function TdsRegister() {
               <span>{pagination.total} entries</span>
             </div>
             <div className="dl-pagination-buttons">
-              <button type="button" onClick={() => setPage((p) => Math.max(p - 1, 1))} disabled={pagination.page <= 1}>
+              <button type="button" className="dl-page-nav-btn" aria-label="Previous page" onClick={() => setPage((p) => Math.max(p - 1, 1))} disabled={pagination.page <= 1}>
                 <ChevronLeft size={14} />
+                <span>Prev</span>
               </button>
               <button type="button" className="active">{pagination.page}</button>
-              <button type="button" onClick={() => setPage((p) => Math.min(p + 1, pagination.totalPages))}
+              <button type="button" className="dl-page-nav-btn" aria-label="Next page" onClick={() => setPage((p) => Math.min(p + 1, pagination.totalPages))}
                 disabled={pagination.page >= pagination.totalPages}>
+                <span>Next</span>
                 <ChevronRight size={14} />
               </button>
             </div>

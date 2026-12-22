@@ -97,7 +97,7 @@ const DOC_META = {
 
 const hide = (e) => (e.currentTarget.style.display = "none");
 
-function VoucherTable({ docKind, allocations, lines, designTable = false }) {
+function VoucherTable({ docKind, allocations, lines, totalPaise = 0, designTable = false }) {
   const cls = designTable ? "xd-items" : "items";
   if (allocations.length > 0) {
     return (
@@ -120,6 +120,32 @@ function VoucherTable({ docKind, allocations, lines, designTable = false }) {
             </tr>
           ))}
           {!designTable && <tr className="fill"><td colSpan={docKind === "supplierPayment" ? 4 : 3} /></tr>}
+        </tbody>
+      </table>
+    );
+  }
+
+  if (docKind === "supplierPayment" || docKind === "customerReceipt") {
+    return (
+      <table className={cls}>
+        <thead>
+          <tr>
+            <th style={{ width: 32 }}>#</th>
+            <th>Particulars</th>
+            <th className="r">Amount</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>1</td>
+            <td>
+              {docKind === "supplierPayment"
+                ? "On-Account / Advance Supplier Payment"
+                : "On-Account / Advance Customer Receipt"}
+            </td>
+            <td className="r">₹ {rs(totalPaise)}</td>
+          </tr>
+          {!designTable && <tr className="fill"><td colSpan={3} /></tr>}
         </tbody>
       </table>
     );
@@ -221,6 +247,16 @@ function renderThermalVoucher({ cfg, co, invoice, meta, allocations, lines, tota
           <span>₹ {rs(a.amountPaise || 0)}</span>
         </div>
       ))}
+      {allocations.length === 0 &&
+        lines.length === 0 &&
+        (ctx.docKind === "supplierPayment" || ctx.docKind === "customerReceipt") && (
+          <div className="th-row sm">
+            <span>
+              {ctx.docKind === "supplierPayment" ? "On-Account Payment" : "On-Account Receipt"}
+            </span>
+            <span>₹ {rs(totalPaise)}</span>
+          </div>
+        )}
       {lines.map((l, idx) => (
         <div key={idx} className="th-row sm">
           <span>{l.ledgerName ? `${l.ledgerName}: ` : ""}{l.description}</span>
@@ -278,7 +314,7 @@ function renderDesignerVoucher({ cfg, co, invoice, meta, allocations, lines, tot
         </div>
 
         <div className="cd-box xd-grow">
-          <VoucherTable docKind={ctx.docKind} allocations={allocations} lines={lines} designTable />
+          <VoucherTable docKind={ctx.docKind} allocations={allocations} lines={lines} totalPaise={totalPaise} designTable />
         </div>
 
         <div className="cd-box cd-foot">
@@ -312,7 +348,7 @@ function renderDesignerVoucher({ cfg, co, invoice, meta, allocations, lines, tot
             <div><div className="t">{ctx.titleText}</div>{invoice.status && <span className="xd-chip" style={{ marginTop: 4 }}>{invoice.status}</span>}</div>
             <div className="r"><div className="n">{ctx.docNo}</div><div className="sm muted">{fmtDate(ctx.docDate)}</div></div>
           </div>
-          <div className="xd-grow"><VoucherTable docKind={ctx.docKind} allocations={allocations} lines={lines} designTable /></div>
+          <div className="xd-grow"><VoucherTable docKind={ctx.docKind} allocations={allocations} lines={lines} totalPaise={totalPaise} designTable /></div>
           <div className="au-bottom">
             <div>{totalPaise > 0 && <div className="sm"><h5>{L.inWords}</h5><b>{amountInWords(totalPaise)}</b></div>}</div>
             <div><VoucherTotals invoice={invoice} meta={meta} totalPaise={totalPaise} design /></div>
@@ -336,7 +372,7 @@ function renderDesignerVoucher({ cfg, co, invoice, meta, allocations, lines, tot
             <div className="ex-card"><h5>{meta.ledgerLabel}</h5><b>{ctx.ledger || "-"}</b><div className="sm muted">{ctx.method || ""}</div></div>
             <div className="ex-card"><h5>Amount</h5><b style={{ fontSize: "1.4em", color: "var(--accent)" }}>₹ {rs(totalPaise)}</b><div className="sm muted">{invoice.referenceNumber || invoice.status || ""}</div></div>
           </div>
-          <div className="xd-grow"><VoucherTable docKind={ctx.docKind} allocations={allocations} lines={lines} designTable /></div>
+          <div className="xd-grow"><VoucherTable docKind={ctx.docKind} allocations={allocations} lines={lines} totalPaise={totalPaise} designTable /></div>
           <div className="ex-bottom">
             <div>{totalPaise > 0 && <div className="sm"><h5>{L.inWords}</h5><b>{amountInWords(totalPaise)}</b></div>}</div>
             <div className="ex-tot"><VoucherTotals invoice={invoice} meta={meta} totalPaise={totalPaise} design /></div>
@@ -361,7 +397,7 @@ function renderDesignerVoucher({ cfg, co, invoice, meta, allocations, lines, tot
           <div><small>{meta.ledgerLabel}</small><b>{ctx.ledger || "-"}</b></div>
           <div><small>{meta.methodLabel}</small><b>{ctx.method || "-"}</b></div>
         </div>
-        <div className="xd-grow"><VoucherTable docKind={ctx.docKind} allocations={allocations} lines={lines} designTable /></div>
+        <div className="xd-grow"><VoucherTable docKind={ctx.docKind} allocations={allocations} lines={lines} totalPaise={totalPaise} designTable /></div>
         <div className="ed-foot">
           <div>{totalPaise > 0 && <div className="sm"><h5>{L.inWords}</h5><b>{amountInWords(totalPaise)}</b></div>}</div>
           <div><VoucherTotals invoice={invoice} meta={meta} totalPaise={totalPaise} design /><div className="ed-total"><span>{meta.totalLabel}</span><b>₹ {rs(totalPaise)}</b></div></div>
@@ -389,7 +425,7 @@ function renderDesignerVoucher({ cfg, co, invoice, meta, allocations, lines, tot
           <div><h5>{meta.partyHeading}</h5><b>{ctx.partyName}</b>{ctx.partyAddress && <div className="sm xd-pre">{ctx.partyAddress}</div>}</div>
           <div><h5>{meta.ledgerLabel}</h5><b>{ctx.ledger || "-"}</b>{invoice.referenceNumber && <div className="sm">Ref: {invoice.referenceNumber}</div>}</div>
         </div>
-        <div className="xd-grow"><VoucherTable docKind={ctx.docKind} allocations={allocations} lines={lines} designTable /></div>
+        <div className="xd-grow"><VoucherTable docKind={ctx.docKind} allocations={allocations} lines={lines} totalPaise={totalPaise} designTable /></div>
         <div className="pr-bottom">
           <div>{totalPaise > 0 && <div className="sm"><h5>{L.inWords}</h5><b>{amountInWords(totalPaise)}</b></div>}</div>
           <div className="pr-tot"><VoucherTotals invoice={invoice} meta={meta} totalPaise={totalPaise} design /></div>
@@ -499,7 +535,7 @@ export default function FinancialVoucherTemplate({
       </section>
 
       <section className="grow">
-        <VoucherTable docKind={docKind} allocations={allocations} lines={lines} />
+        <VoucherTable docKind={docKind} allocations={allocations} lines={lines} totalPaise={totalPaise} />
       </section>
 
       <section className="bottom">

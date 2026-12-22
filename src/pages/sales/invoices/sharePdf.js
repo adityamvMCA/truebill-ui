@@ -4,8 +4,11 @@ import { Capacitor } from "@capacitor/core";
 import { Filesystem, Directory } from "@capacitor/filesystem";
 import { Share } from "@capacitor/share";
 
+import api from "../../../services/api";
 import salesInvoiceApi from "../../../services/modules/salesInvoiceApi";
 import purchaseBillApi from "../../../services/modules/purchaseBills";
+import noteApi from "../../../services/modules/noteApi";
+import expenseApi from "../../../services/modules/expenseApi";
 import { getTenantCompany } from "../../../invoice-templates/tenantCompany";
 import {
   COMPANY,
@@ -119,10 +122,13 @@ const getItems = (inv) => {
 const itemName = (it) =>
   it.productName ||
   it.name ||
+  (it.ledgerName && it.description ? `${it.ledgerName} - ${it.description}` : "") ||
   it.description ||
   it.ledgerName ||
   (it.invoiceNumber ? `Against Invoice ${it.invoiceNumber}` : "") ||
-  (it.billNumber ? `Against Bill ${it.billNumber}` : "") ||
+  (it.billNumber
+    ? `Against Bill ${it.billNumber}${it.supplierInvoiceNumber ? ` (${it.supplierInvoiceNumber})` : ""}`
+    : "") ||
   it.itemName ||
   "";
 const itemQty = (it) => Number(it.quantity ?? it.qty ?? it.receivedQty ?? 1);
@@ -161,6 +167,94 @@ const itemAmount = (it) => {
     return Math.round(Number(rupees) * 100);
   }
   return Math.round(itemQty(it) * itemRate(it));
+};
+
+const inferDocKind = (inv = {}, explicitDocType = "") => {
+  if (explicitDocType) return explicitDocType;
+  if (inv.paymentNumber) return "supplierPayment";
+  if (inv.receiptNumber && (inv.customerId || inv.receiptLedgerId || inv.receiptMethod || inv.allocations)) {
+    return "customerReceipt";
+  }
+  if (inv.receiptNumber || inv.grnNumber) return "goodsReceipt";
+  if (inv.noteNumber || inv.noteType === "CREDIT_NOTE" || inv.noteType === "DEBIT_NOTE") {
+    return "accountingNote";
+  }
+  if (inv.expenseNumber) return "expense";
+  if (inv.deliveryNoteNumber) return "delivery";
+  if (inv.billNumber) return "purchaseBill";
+  if (inv.invoiceNumber) return "invoice";
+  if (inv.orderNumber && (inv.supplierId || inv.supplierName)) return "purchaseOrder";
+  if (inv.orderNumber) return "salesOrder";
+  if (inv.quotationNumber && (inv.supplierId || inv.supplierName)) return "supplierQuotation";
+  if (inv.quotationNumber) return "salesQuotation";
+  if (inv.returnNumber && (inv.supplierId || inv.supplierName)) return "purchaseReturn";
+  if (inv.returnNumber || inv.salesReturnNumber) return "salesReturn";
+  if (inv.requisitionNumber) return "purchaseRequisition";
+  if (inv.rfqNumber) return "purchaseRfq";
+  return "";
+};
+
+const loadFullDocumentForPdf = async (row, explicitDocType = "") => {
+  const docKind = inferDocKind(row, explicitDocType);
+  if (docKind === "purchaseBill" && row.billNumber) return loadPurchaseBill(row.billNumber);
+  if (docKind === "invoice" && row.invoiceNumber) return loadInvoice(row.invoiceNumber);
+  if (docKind === "supplierPayment" && row.paymentNumber) {
+    const res = await api.supplierPayments.getByNumber(row.paymentNumber);
+    return res?.data?.payment || res?.data?.data || res?.data;
+  }
+  if (docKind === "customerReceipt" && row.receiptNumber) {
+    const res = await api.customerReceipts.getByNumber(row.receiptNumber);
+    return res?.data?.receipt || res?.data?.data || res?.data;
+  }
+  if (docKind === "accountingNote" && row._id) {
+    const res = await noteApi.getById(row._id);
+    return res?.data?.note || res?.data?.data || res?.data;
+  }
+  if (docKind === "expense" && row.expenseNumber) {
+    const res = await expenseApi.getByNumber(row.expenseNumber);
+    return res?.data?.data || res?.data?.expense || res?.data;
+  }
+  if (docKind === "delivery" && row.deliveryNoteNumber) {
+    const res = await api.deliveryNote.getByNumber(row.deliveryNoteNumber);
+    return res?.data?.data || res?.data?.deliveryNote || res?.data;
+  }
+  if (docKind === "salesOrder" && row.orderNumber) {
+    const res = await api.salesOrder.getOrder(row.orderNumber);
+    return res?.data?.data || res?.data?.order || res?.data;
+  }
+  if (docKind === "salesQuotation" && row._id) {
+    const res = await api.salesQuotations.getById(row._id);
+    return res?.data?.data || res?.data?.quotation || res?.data;
+  }
+  if (docKind === "salesReturn" && (row.returnNumber || row.salesReturnNumber)) {
+    const res = await api.salesReturn.getByNumber(row.returnNumber || row.salesReturnNumber);
+    return res?.data?.salesReturn || res?.data?.data || res?.data;
+  }
+  if (docKind === "purchaseReturn" && row.returnNumber) {
+    const res = await api.purchaseReturn.getByNumber(row.returnNumber);
+    return res?.data?.purchaseReturn || res?.data?.data || res?.data;
+  }
+  if (docKind === "goodsReceipt" && (row.receiptNumber || row.grnNumber)) {
+    const res = await api.goodsReceipt.getByNumber(row.receiptNumber || row.grnNumber);
+    return res?.data?.goodsReceipt || res?.data?.data || res?.data;
+  }
+  if (docKind === "purchaseOrder" && row.orderNumber) {
+    const res = await api.purchaseOrder.getByNumber(row.orderNumber);
+    return res?.data?.data || res?.data?.order || res?.data;
+  }
+  if (docKind === "purchaseRequisition" && row.requisitionNumber) {
+    const res = await api.purchaseRequisition.getByNumber(row.requisitionNumber);
+    return res?.data?.data || res?.data;
+  }
+  if (docKind === "purchaseRfq" && row.rfqNumber) {
+    const res = await api.purchaseRfq.getByNumber(row.rfqNumber);
+    return res?.data?.data || res?.data;
+  }
+  if (docKind === "supplierQuotation" && row.quotationNumber) {
+    const res = await api.supplierQuotation.getByNumber(row.quotationNumber);
+    return res?.data?.data || res?.data;
+  }
+  return null;
 };
 
 /* ------------------------------------------------------------------ */
@@ -377,35 +471,72 @@ export const buildInvoicePdf = (inv, explicitDocType = "") => {
 
   doc.text(billTo, margin, metaStartY + 14);
 
-  /* Items */
+  /* Items / Allocations */
+  const docKind = inferDocKind(inv, explicitDocType);
+  const allocations = Array.isArray(inv.allocations) ? inv.allocations : [];
   const items = getItems(inv);
+  const startY = metaStartY + 62 + Math.max(0, billTo.length - 4) * 12;
 
-  autoTable(doc, {
-    startY: metaStartY + 62 + Math.max(0, billTo.length - 4) * 12,
-    margin: { left: margin, right: margin },
-    head: [["#", "Item", "HSN/SAC", "Qty", "Rate", "Tax %", "Amount"]],
-    body: items.length
-      ? items.map((it, i) => [
-          i + 1,
-          itemName(it),
-          it.hsnSacCode || it.hsnCode || it.hsn || "-",
-          `${itemQty(it)} ${it.unit || ""}`.trim(),
-          rs(itemRate(it)),
-          `${Number(it.gstRate ?? it.gstPercent ?? it.taxPercent ?? 0)}%`,
-          rs(itemAmount(it)),
-        ])
-      : [["", `${docTitle} amount`, "-", "1", rs(inv.taxableAmountPaise ?? inv.amountPaise ?? inv.totalAmountPaise ?? 0), "-", rs(inv.taxableAmountPaise ?? inv.amountPaise ?? inv.totalAmountPaise ?? 0)]],
-    styles: { fontSize: 8.5, cellPadding: 5 },
-    headStyles: { fillColor: accentRgb },
-    columnStyles: {
-      0: { cellWidth: 24 },
-      2: { cellWidth: 58 },
-      3: { halign: "right", cellWidth: 48 },
-      4: { halign: "right", cellWidth: 78 },
-      5: { halign: "right", cellWidth: 42 },
-      6: { halign: "right", cellWidth: 85 },
-    },
-  });
+  if (allocations.length > 0 || docKind === "supplierPayment" || docKind === "customerReceipt") {
+    const isSupPayment = docKind === "supplierPayment";
+    autoTable(doc, {
+      startY,
+      margin: { left: margin, right: margin },
+      head: [
+        isSupPayment
+          ? ["#", "Purchase Bill No.", "Supplier Inv. No.", "Allocated Amount"]
+          : ["#", "Sales Invoice No.", "Reference", "Allocated Amount"],
+      ],
+      body: allocations.length
+        ? allocations.map((a, i) => [
+            i + 1,
+            a.billNumber || a.invoiceNumber || "-",
+            isSupPayment ? a.supplierInvoiceNumber || "-" : inv.referenceNumber || "-",
+            rs(a.amountPaise || 0),
+          ])
+        : [[
+            1,
+            isSupPayment
+              ? "On-Account / Advance Supplier Payment"
+              : "On-Account / Advance Customer Receipt",
+            inv.referenceNumber || "-",
+            rs(inv.amountPaise ?? inv.totalAmountPaise ?? 0),
+          ]],
+      styles: { fontSize: 8.5, cellPadding: 5 },
+      headStyles: { fillColor: accentRgb },
+      columnStyles: {
+        0: { cellWidth: 28 },
+        3: { halign: "right", cellWidth: 110 },
+      },
+    });
+  } else {
+    autoTable(doc, {
+      startY,
+      margin: { left: margin, right: margin },
+      head: [["#", "Item", "HSN/SAC", "Qty", "Rate", "Tax %", "Amount"]],
+      body: items.length
+        ? items.map((it, i) => [
+            i + 1,
+            itemName(it),
+            it.hsnSacCode || it.hsnSac || it.hsnCode || it.hsn || "-",
+            `${itemQty(it)} ${it.unit || ""}`.trim(),
+            rs(itemRate(it)),
+            `${Number(it.gstRate ?? it.gstPercent ?? it.taxPercent ?? 0)}%`,
+            rs(itemAmount(it)),
+          ])
+        : [["", `${docTitle} amount`, "-", "1", rs(inv.taxableAmountPaise ?? inv.amountPaise ?? inv.totalAmountPaise ?? 0), "-", rs(inv.taxableAmountPaise ?? inv.amountPaise ?? inv.totalAmountPaise ?? 0)]],
+      styles: { fontSize: 8.5, cellPadding: 5 },
+      headStyles: { fillColor: accentRgb },
+      columnStyles: {
+        0: { cellWidth: 24 },
+        2: { cellWidth: 58 },
+        3: { halign: "right", cellWidth: 48 },
+        4: { halign: "right", cellWidth: 78 },
+        5: { halign: "right", cellWidth: 42 },
+        6: { halign: "right", cellWidth: 85 },
+      },
+    });
+  }
 
   /* Totals */
   const taxableSum = inv.taxableAmountPaise ?? inv.totalTaxablePaise ?? inv.taxableTotalPaise ?? 0;
@@ -466,7 +597,6 @@ export const buildInvoicePdf = (inv, explicitDocType = "") => {
 
 export const createInvoicePdf = async (docOrNumber, explicitDocType = "") => {
   if (docOrNumber && typeof docOrNumber === "object") {
-    const isPB = Boolean(docOrNumber.billNumber);
     const hasDetails =
       (Array.isArray(docOrNumber.items) && docOrNumber.items.length > 0) ||
       (Array.isArray(docOrNumber.allocations) && docOrNumber.allocations.length > 0) ||
@@ -474,24 +604,21 @@ export const createInvoicePdf = async (docOrNumber, explicitDocType = "") => {
     if (hasDetails) {
       return buildInvoicePdf(docOrNumber, explicitDocType);
     }
-    if (isPB && docOrNumber.billNumber) {
-      try {
-        const full = await loadPurchaseBill(docOrNumber.billNumber);
-        if (full) return buildInvoicePdf(full, "purchaseBill");
-      } catch {}
-    } else if (docOrNumber.invoiceNumber) {
-      try {
-        const full = await loadInvoice(docOrNumber.invoiceNumber);
-        if (full) return buildInvoicePdf(full, "invoice");
-      } catch {}
+    try {
+      const full = await loadFullDocumentForPdf(docOrNumber, explicitDocType);
+      if (full && typeof full === "object") {
+        return buildInvoicePdf(full, inferDocKind(full, explicitDocType));
+      }
+    } catch {
+      /* fallback to row data */
     }
-    return buildInvoicePdf(docOrNumber, explicitDocType);
+    return buildInvoicePdf(docOrNumber, inferDocKind(docOrNumber, explicitDocType));
   }
 
   try {
     const invoice = await loadInvoice(docOrNumber);
     return buildInvoicePdf(invoice, "invoice");
-  } catch (err) {
+  } catch {
     const bill = await loadPurchaseBill(docOrNumber);
     return buildInvoicePdf(bill, "purchaseBill");
   }

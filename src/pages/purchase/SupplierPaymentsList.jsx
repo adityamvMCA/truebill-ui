@@ -1266,8 +1266,8 @@ function SupplierPaymentsList() {
               invoiceNumber={row.paymentNumber}
               invoice={row}
               fetchInvoice={async (num) => {
-                const res = await api.supplierPayment.getByNumber(num);
-                return res?.data?.data || res?.data || row;
+                const res = await api.supplierPayments.getByNumber(num);
+                return res?.data?.payment || res?.data?.data || res?.data || row;
               }}
               kind="supplierPayment"
             />
