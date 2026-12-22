@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { LABELS as L } from './templates.config';
-import { rs, fmtDate, amountInWords, addrText, upiLink } from './utils';
+import { rs, fmtDate, amountInWords, addrText, upiLink, resolveUpiAmountPaise } from './utils';
 import { docVars } from './shared';
 
 /* ---------- styles (own style tag, does not touch shared DOC_CSS) ---------- */
@@ -201,13 +201,17 @@ const Bank = ({ c, co }) =>
     </div>
   ) : null;
 
-const Qr = ({ c, co, invoice, v, size = 84 }) =>
-  c.s.qr && co.upi ? (
+const Qr = ({ c, co, invoice, v, size = 84 }) => {
+  if (!c.s.qr || !co.upi) return null;
+  const qrPaise = resolveUpiAmountPaise(invoice, v);
+  return (
     <div className="xd-qr">
       <QRCodeSVG value={upiLink(co, invoice, v)} size={size} />
       <div>{L.scanToPay}</div>
+      {qrPaise > 0 && <b>₹ {rs(qrPaise)}</b>}
     </div>
-  ) : null;
+  );
+};
 
 function Items({ v, s }) {
   return (

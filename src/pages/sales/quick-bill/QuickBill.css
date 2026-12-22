@@ -674,6 +674,7 @@
 @media (max-width: 960px) {
   .qb-container {
     height: auto;
+    min-height: calc(100dvh - var(--header-height, 64px));
     max-height: none;
     overflow: visible;
   }
@@ -698,9 +699,21 @@
   .qb-header-right .pos-btn-icon-subtle,
   .qb-header-right .pos-btn-held,
   .qb-header-right .pos-btn-mobile-scan {
-    height: 32px;
+    height: 34px;
     padding: 4px 10px;
     font-size: 0.76rem;
+  }
+
+  .qb-container .qb-mobile-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    padding: 8px 12px;
+    background: var(--card-bg, #ffffff);
+    border-bottom: 1px solid var(--border-color, #e2e8f0);
+    position: sticky;
+    top: 0;
+    z-index: 25;
   }
 
   .qb-body-split {
@@ -709,14 +722,25 @@
     overflow: visible;
   }
 
+  .qb-container[data-mobile-tab="catalog"] .qb-cart-panel {
+    display: none;
+  }
+
+  .qb-container[data-mobile-tab="cart"] .qb-catalog-panel {
+    display: none;
+  }
+
   .qb-catalog-panel {
     border-right: none;
-    border-bottom: 1px solid var(--border-color, #e2e8f0);
+    border-bottom: none;
   }
 
   .qb-catalog-panel .pos-products-viewport {
-    max-height: 340px;
-    min-height: 160px;
+    max-height: none;
+    min-height: 200px;
+    overflow-x: auto;
+    overflow-y: visible;
+    padding: 12px;
   }
 
   .qb-cart-panel {
@@ -728,14 +752,32 @@
     max-height: none;
     overflow: visible;
   }
+
+  .qb-mobile-bottom-bar {
+    display: flex;
+  }
 }
 
 /* ==========================================================================
    Phone Layout (<= 640px)
    ========================================================================== */
 @media (max-width: 640px) {
-  .qb-header-bar .pos-bill-meta {
+  .qb-header-bar .pos-bill-meta,
+  .qb-customer-tabs .pos-shortcut-hint,
+  .qb-header-right .pos-shortcut-hint {
     display: none;
+  }
+
+  .qb-customer-card {
+    padding: 10px 12px;
+  }
+
+  .qb-input-group {
+    height: 40px;
+  }
+
+  .qb-input-group input {
+    font-size: 16px;
   }
 
   .qb-scanner-row {
@@ -747,6 +789,10 @@
     flex: 1 1 100% !important;
   }
 
+  .qb-scanner-row .pos-scanner-input {
+    font-size: 16px;
+  }
+
   .qb-scanner-row .pos-scanner-kbd {
     display: none;
   }
@@ -754,7 +800,7 @@
   .qb-camera-btn {
     width: 100%;
     justify-content: center;
-    height: 36px !important;
+    height: 38px !important;
   }
 
   .qb-catalog-panel .pos-products-grid {
@@ -771,7 +817,7 @@
   }
 
   .qb-cart-row {
-    grid-template-columns: 1fr 1fr 1fr;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 0.72fr);
     grid-template-areas:
       "item item total"
       "qty rate disc";
@@ -794,6 +840,7 @@
     align-items: center;
     justify-content: flex-end;
     gap: 6px;
+    font-size: 0.88rem;
   }
 
   .qb-cart-cell-del {
@@ -834,7 +881,33 @@
 
   .qb-qty-counter {
     width: 100%;
-    max-width: 104px;
+    max-width: 112px;
+    height: 34px;
+  }
+
+  .qb-qty-counter .pos-qty-btn {
+    width: 28px;
+    height: 34px;
+  }
+
+  .qb-qty-counter .pos-qty-input {
+    font-size: 16px;
+  }
+
+  .qb-cart-cell-rate .qb-rate-input,
+  .qb-cart-cell-disc .qb-disc-input {
+    height: 34px;
+    font-size: 16px;
+  }
+
+  .qb-checkout-section {
+    padding: 10px 12px 14px;
+    gap: 8px;
+  }
+
+  .qb-warehouse-select {
+    max-width: 100%;
+    height: 32px;
   }
 
   .pos-payment-mode-tabs {
@@ -843,10 +916,21 @@
 
   .qb-payment-mode-tabs {
     grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+  }
+
+  .qb-payment-mode-tabs .pos-pay-tab {
+    min-height: 38px;
   }
 
   .qb-split-row {
     grid-template-columns: 1fr 1fr;
+  }
+
+  .qb-split-row select,
+  .qb-split-row input {
+    height: 36px;
+    font-size: 15px;
   }
 
   .qb-ledger-row {
@@ -854,14 +938,34 @@
     align-items: stretch;
   }
 
+  .qb-ledger-select,
+  .qb-ref-input {
+    height: 38px;
+    font-size: 16px;
+  }
+
   .pos-tender-row {
     flex-direction: column;
-    align-items: flex-start;
+    align-items: stretch;
     gap: 6px;
   }
 
   .qb-action-buttons {
     grid-template-columns: 1fr;
+  }
+
+  .qb-action-buttons .pos-btn-park,
+  .qb-action-buttons .pos-btn-checkout {
+    min-height: 44px;
+  }
+
+  .qb-modal-actions-wrap {
+    padding: 10px 12px;
+  }
+
+  .qb-modal-actions-wrap > * {
+    flex: 1 1 120px;
+    justify-content: center;
   }
 
   .pos-modal-overlay {

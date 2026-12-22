@@ -1,6 +1,6 @@
 import { QRCodeSVG } from 'qrcode.react'; // npm i qrcode.react
 import { COMPANY, LABELS as L, INVOICE_TEMPLATES } from './templates.config';
-import { rs, fmtDate, amountInWords, addrText, resolveTemplate, buildInvoiceVM, upiLink } from './utils';
+import { rs, fmtDate, amountInWords, addrText, resolveTemplate, buildInvoiceVM, upiLink, resolveUpiAmountPaise } from './utils';
 import { Header, docVars, useDocStyles } from './shared';
 import { getTenantCompany } from './tenantCompany';
 import Design, { isDesign } from './designs';
@@ -49,6 +49,9 @@ function Thermal({ cfg, co, invoice, v }) {
         <div className="th-c" style={{ marginTop: 4 }}>
           <QRCodeSVG value={upiLink(co, invoice, v)} size={cfg.paper === 'T58' ? 80 : 100} />
           <div className="sm">{L.scanToPay}</div>
+          {resolveUpiAmountPaise(invoice, v) > 0 && (
+            <div className="sm"><b>₹ {rs(resolveUpiAmountPaise(invoice, v))}</b></div>
+          )}
         </div>
       )}
       <div className="th-c sm">{L.thankYou}</div>
@@ -175,6 +178,9 @@ export default function InvoiceTemplate({ invoice, templateId, template, company
               <div className="sm c">
                 <QRCodeSVG value={upiLink(co, invoice, v)} size={small ? 64 : 80} />
                 <div className="muted">{L.scanToPay}</div>
+                {resolveUpiAmountPaise(invoice, v) > 0 && (
+                  <div><b>₹ {rs(resolveUpiAmountPaise(invoice, v))}</b></div>
+                )}
               </div>
             )}
           </div>

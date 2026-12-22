@@ -1,18 +1,21 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import JsBarcode from "jsbarcode";
 import BcxModal from "./BcxModal";
+import { getTenantCompany } from "../../invoice-templates/tenantCompany";
 
 export const LABEL_PRESETS = {
   "50x25": { name: "Thermal 50 × 25 mm", w: 50, h: 25, cols: 1, page: "50mm 25mm" },
   "38x25": { name: "Thermal 38 × 25 mm", w: 38, h: 25, cols: 1, page: "38mm 25mm" },
+  "50x38": { name: "Thermal 50 × 38 mm", w: 50, h: 38, cols: 1, page: "50mm 38mm" },
   "100x50": { name: "Thermal 100 × 50 mm", w: 100, h: 50, cols: 1, page: "100mm 50mm" },
   "a4-3x8": { name: "A4 sheet 3 × 8 (70 × 37 mm)", w: 70, h: 37, cols: 3, page: "A4" },
   "a4-4x12": { name: "A4 sheet 4 × 12 (48.5 × 25.4 mm)", w: 48.5, h: 25.4, cols: 4, page: "A4" },
 };
 
 const DEFAULTS = {
-  preset: "50x25", copies: 1, showName: true, showSku: true, showPackaging: true, showPrice: true,
-  barHeight: 40, fontSize: 11,
+  preset: "50x25", copies: 1,
+  showCompany: true, showName: true, showSku: true, showPackaging: true, showMrp: true, showPrice: true,
+  barHeight: 38, fontSize: 10,
 };
 
 // stored barcodeType -> JsBarcode format
@@ -45,22 +48,35 @@ export const packLabel = (packagingName, conversionQuantity) => {
   return packagingName && packagingName !== "Unit" ? packagingName : "";
 };
 
-/** labels: [{ name, sku, packaging, barcode, barcodeType, price }] */
+/** labels: [{ name, sku, packaging, barcode, barcodeType, price, mrp }] */
 export function buildLabelHtml(labels, userCfg = {}) {
   const cfg = { ...DEFAULTS, ...userCfg };
   const p = LABEL_PRESETS[cfg.preset] || LABEL_PRESETS["50x25"];
   const copies = Math.min(500, Math.max(1, Number(cfg.copies) || 1));
+  const companyName = String(getTenantCompany()?.name || "").trim();
   const cells = [];
 
   for (const l of labels) {
     if (!l?.barcode) continue;
     const svg = barcodeSvg(l.barcode, cfg, l.barcodeType);
     const meta = [cfg.showSku && l.sku, cfg.showPackaging && l.packaging].filter(Boolean).join(" · ");
+    const hasMrp = cfg.showMrp && l.mrp != null && Number(l.mrp) > 0;
+    const hasPrice = cfg.showPrice && l.price != null;
+    const priceHtml =
+      hasMrp && hasPrice && Number(l.mrp) > Number(l.price)
+        ? `<div class="p"><span class="mrp">MRP ₹${Number(l.mrp).toFixed(2)}</span> ₹${Number(l.price).toFixed(2)}</div>`
+        : hasPrice
+          ? `<div class="p">₹${Number(l.price).toFixed(2)}</div>`
+          : hasMrp
+            ? `<div class="p">MRP ₹${Number(l.mrp).toFixed(2)}</div>`
+            : "";
+
     const html = `<div class="label">
+      ${cfg.showCompany && companyName ? `<div class="co">${esc(companyName)}</div>` : ""}
       ${cfg.showName ? `<div class="n">${esc(l.name)}</div>` : ""}
       ${svg}
       ${meta ? `<div class="m">${esc(meta)}</div>` : ""}
-      ${cfg.showPrice && l.price != null ? `<div class="p">₹${Number(l.price).toFixed(2)}</div>` : ""}
+      ${priceHtml}
     </div>`;
     for (let i = 0; i < copies; i += 1) cells.push(html);
   }
@@ -70,10 +86,12 @@ export function buildLabelHtml(labels, userCfg = {}) {
     @page{size:${p.page};margin:${sheet ? "8mm 6mm" : "0"}}
     *{box-sizing:border-box} body{margin:0;font-family:Arial,sans-serif;color:#000}
     .grid{display:grid;grid-template-columns:repeat(${p.cols},${p.w}mm);${sheet ? "" : "grid-auto-rows:" + p.h + "mm;"}}
-    .label{width:${p.w}mm;height:${p.h}mm;padding:1.5mm 2mm;overflow:hidden;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;page-break-inside:avoid;${sheet ? "" : "page-break-after:always;"}}
-    .n{font-size:${cfg.fontSize}px;font-weight:700;line-height:1.1;max-height:2.4em;overflow:hidden;width:100%}
-    .m{font-size:${Math.max(7, cfg.fontSize - 3)}px}
-    .p{font-size:${cfg.fontSize + 2}px;font-weight:700}
+    .label{width:${p.w}mm;height:${p.h}mm;padding:1.2mm 2mm;overflow:hidden;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;page-break-inside:avoid;${sheet ? "" : "page-break-after:always;"}}
+    .co{font-size:${Math.max(6.5, cfg.fontSize - 3)}px;font-weight:700;text-transform:uppercase;letter-spacing:0.3px;line-height:1.1;width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .n{font-size:${cfg.fontSize}px;font-weight:700;line-height:1.1;max-height:2.2em;overflow:hidden;width:100%}
+    .m{font-size:${Math.max(7, cfg.fontSize - 3)}px;line-height:1.1}
+    .p{font-size:${cfg.fontSize + 1.5}px;font-weight:700;line-height:1.15}
+    .mrp{font-size:${Math.max(7, cfg.fontSize - 2)}px;font-weight:500;text-decoration:line-through;color:#555;margin-right:4px}
   </style></head><body><div class="grid">${cells.join("")}</div></body></html>`;
 }
 
@@ -94,11 +112,72 @@ export function printLabels(labels, cfg) {
 export function LabelPrintDialog({ open, labels, onClose }) {
   const [cfg, setCfg] = useState(DEFAULTS);
   const set = (k, v) => setCfg((c) => ({ ...c, [k]: v }));
-  const count = labels.filter((l) => l.barcode).length * (Number(cfg.copies) || 1);
+  const validLabels = useMemo(() => labels.filter((l) => l?.barcode), [labels]);
+  const count = validLabels.length * (Number(cfg.copies) || 1);
+  const sample = validLabels[0];
+  const companyName = String(getTenantCompany()?.name || "").trim();
+
+  const previewSvg = useMemo(() => {
+    if (!open || !sample?.barcode) return "";
+    try {
+      return barcodeSvg(sample.barcode, cfg, sample.barcodeType);
+    } catch {
+      return "";
+    }
+  }, [open, sample, cfg]);
 
   return (
     <BcxModal open={open} title="Print barcode labels" onClose={onClose}>
       <div className="bcx-form">
+        {sample && (
+          <div
+            style={{
+              border: "1px dashed var(--bcx-border)",
+              borderRadius: 10,
+              padding: "10px 14px",
+              background: "#fff",
+              color: "#000",
+              textAlign: "center",
+              maxWidth: 260,
+              margin: "0 auto",
+            }}
+          >
+            {cfg.showCompany && companyName && (
+              <div style={{ fontSize: Math.max(8, cfg.fontSize - 2), fontWeight: 700, textTransform: "uppercase" }}>
+                {companyName}
+              </div>
+            )}
+            {cfg.showName && (
+              <div style={{ fontSize: cfg.fontSize, fontWeight: 700, marginBottom: 4 }}>
+                {sample.name}
+              </div>
+            )}
+            {previewSvg && (
+              <div
+                style={{ maxWidth: 210, margin: "0 auto" }}
+                dangerouslySetInnerHTML={{ __html: previewSvg }}
+              />
+            )}
+            {(cfg.showSku && sample.sku) || (cfg.showPackaging && sample.packaging) ? (
+              <div style={{ fontSize: Math.max(8, cfg.fontSize - 2), color: "#334155", marginTop: 2 }}>
+                {[cfg.showSku && sample.sku, cfg.showPackaging && sample.packaging].filter(Boolean).join(" · ")}
+              </div>
+            ) : null}
+            {(cfg.showPrice || cfg.showMrp) && (sample.price != null || sample.mrp != null) && (
+              <div style={{ fontSize: cfg.fontSize + 2, fontWeight: 700, marginTop: 2 }}>
+                {cfg.showMrp && sample.mrp != null && Number(sample.mrp) > Number(sample.price || 0) && (
+                  <span style={{ fontSize: Math.max(8, cfg.fontSize - 1), textDecoration: "line-through", color: "#64748b", marginRight: 6 }}>
+                    MRP ₹{Number(sample.mrp).toFixed(2)}
+                  </span>
+                )}
+                {cfg.showPrice && sample.price != null && (
+                  <span>₹{Number(sample.price).toFixed(2)}</span>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
         <label>Label size
           <select className="bcx-input" value={cfg.preset} onChange={(e) => set("preset", e.target.value)}>
             {Object.entries(LABEL_PRESETS).map(([k, v]) => <option key={k} value={k}>{v.name}</option>)}
@@ -116,14 +195,21 @@ export function LabelPrintDialog({ open, labels, onClose }) {
           </label>
         </div>
         <div className="bcx-checks">
-          {[["showName", "Product name"], ["showSku", "SKU"], ["showPackaging", "Packaging"], ["showPrice", "Selling price"]].map(([k, l]) => (
+          {[
+            ["showCompany", "Store / Company name"],
+            ["showName", "Product name"],
+            ["showSku", "SKU"],
+            ["showPackaging", "Packaging"],
+            ["showMrp", "MRP"],
+            ["showPrice", "Selling price"],
+          ].map(([k, l]) => (
             <label key={k} className="bcx-check"><input type="checkbox" checked={cfg[k]} onChange={(e) => set(k, e.target.checked)} /> {l}</label>
           ))}
         </div>
-        <p className="bcx-hint">{count} label(s). Choose “Save as PDF” in the print dialog to export a PDF.</p>
+        <p className="bcx-hint">{count} label(s) across {validLabels.length} barcode(s). Choose “Save as PDF” in the print dialog to export a PDF.</p>
         <div className="bcx-actions">
           <button type="button" className="bcx-btn" onClick={onClose}>Close</button>
-          <button type="button" className="bcx-btn is-primary" disabled={!count} onClick={() => printLabels(labels, cfg)}>Print</button>
+          <button type="button" className="bcx-btn is-primary" disabled={!count} onClick={() => printLabels(validLabels, cfg)}>Print Labels</button>
         </div>
       </div>
     </BcxModal>

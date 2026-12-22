@@ -49,6 +49,7 @@ export default function BarcodeManager({ product }) {
     barcodeType: r.barcodeType,
     packaging: packLabel(r.packagingName, r.conversionQuantity),
     price: product.salePrice,
+    mrp: product.mrp,
   });
   const active = rows.filter((r) => r.isActive);
 

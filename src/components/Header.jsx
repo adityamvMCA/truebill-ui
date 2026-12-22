@@ -12,6 +12,7 @@ import {
   LogOut,
   Plus,
   Crown,
+  Compass,
 } from "lucide-react";
 
 import { useNavigate } from "react-router-dom";
@@ -23,6 +24,7 @@ import { UpgradeAdModal } from "./common/UpgradeAdBanner/UpgradeAdBanner";
 import NotificationDropdown from "./NotificationDropdown/NotificationDropdown";
 import GlobalSearchBox from "./GlobalSearchBox";
 import AndroidAppDownloadButton from "./common/AndroidAppDownloadButton";
+import { startAppTour } from "./common/AppTour/AppTour";
 
 const themes = [
   { id: "blue", name: "Ocean Blue", color: "#2563eb" },
@@ -647,7 +649,13 @@ function Header({ onMenuClick }) {
 
         <AndroidAppDownloadButton variant="icon" />
 
-        <button type="button" className="header-icon-button" aria-label="Help">
+        <button
+          type="button"
+          className="header-icon-button"
+          aria-label="Help"
+          title="Take App Tour"
+          onClick={() => startAppTour()}
+        >
           <HelpCircle size={20} />
         </button>
 
@@ -725,6 +733,20 @@ function Header({ onMenuClick }) {
               <div className="profile-divider" />
 
               <AndroidAppDownloadButton variant="menu" />
+
+              <button
+                type="button"
+                className="logout-button"
+                style={{ color: "var(--primary-color, #2563eb)" }}
+                onClick={() => {
+                  setProfileOpen(false);
+                  startAppTour();
+                }}
+              >
+                <Compass size={17} />
+
+                <span>Take App Tour</span>
+              </button>
 
               {/* LOGOUT */}
 

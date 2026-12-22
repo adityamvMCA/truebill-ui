@@ -25,6 +25,9 @@ import {
   QrCode,
   CreditCard,
   Trash2,
+  Keyboard,
+  RotateCcw,
+  X,
 } from "lucide-react";
 
 import Input from "../../components/common/Form/Input";
@@ -39,9 +42,17 @@ import AddBranchModal from "../../components/common/BusinessModals/AddBranchModa
 import AddBusinessModal from "../../components/common/BusinessModals/AddBusinessModal";
 import { UpgradeAdModal } from "../../components/common/UpgradeAdBanner/UpgradeAdBanner";
 
+import { QRCodeSVG } from "qrcode.react";
+import { upiLink } from "../../invoice-templates/utils";
 import {
   getCurrentTenantContext,
 } from "../../utils/tenantContext";
+import {
+  SHORTCUT_PAGES,
+  DEFAULT_SHORTCUT_PRESETS,
+  recordShortcutFromEvent,
+  normalizeShortcutCombo,
+} from "../../utils/pageShortcuts";
 
 const THEME_OPTIONS = [
   {
@@ -183,6 +194,9 @@ function CompanySettings() {
   const [isAddCompanyOpen, setIsAddCompanyOpen] = useState(false);
   const [bankLedgers, setBankLedgers] = useState([]);
   const [razorpayLoaded, setRazorpayLoaded] = useState(false);
+  const [shortcutMap, setShortcutMap] = useState({});
+  const [savingShortcuts, setSavingShortcuts] = useState(false);
+  const [qrPreviewAmount, setQrPreviewAmount] = useState("100");
 
   const [theme, setTheme] = useState(
     () =>
@@ -208,9 +222,10 @@ function CompanySettings() {
       value,
     } = event.target;
 
+    const nextValue = name === "ifsc" ? String(value || "").toUpperCase() : value;
     setFormData((previous) => ({
       ...previous,
-      [name]: value,
+      [name]: nextValue,
     }));
   };
 
@@ -280,6 +295,16 @@ function CompanySettings() {
         }
 
         setTenant(loadedTenant);
+
+        const nextShortcuts = {};
+        if (Array.isArray(loadedTenant.pageShortcuts)) {
+          for (const entry of loadedTenant.pageShortcuts) {
+            if (entry?.route && entry?.shortcut) {
+              nextShortcuts[entry.route] = normalizeShortcutCombo(entry.shortcut) || entry.shortcut;
+            }
+          }
+        }
+        setShortcutMap(nextShortcuts);
 
         setFormData({
           businessName:
@@ -537,6 +562,15 @@ function CompanySettings() {
       return false;
     }
 
+    const normalizedUpi = String(formData.upi || "").trim();
+    if (normalizedUpi && !/^[a-zA-Z0-9._-]+@[a-zA-Z0-9.-]+$/.test(normalizedUpi)) {
+      toast.error(
+        "Please enter a valid UPI ID / VPA (e.g. businessname@upi)",
+      );
+
+      return false;
+    }
+
     return true;
   };
 
@@ -683,6 +717,11 @@ function CompanySettings() {
         razorpaySettings: {
           enabled: Boolean(formData.razorpayEnabled),
         },
+        pageShortcuts: SHORTCUT_PAGES.filter((p) => shortcutMap[p.route]).map((p) => ({
+          route: p.route,
+          shortcut: shortcutMap[p.route],
+          label: p.label,
+        })),
       };
 
       // Only send logo if it was actually changed by the user to avoid huge payloads (HTTP 413)
@@ -746,6 +785,17 @@ function CompanySettings() {
       try {
         localStorage.setItem("tenant", JSON.stringify(updatedTenant));
         sessionStorage.setItem("selectedTenant", JSON.stringify(updatedTenant));
+        const rawUser = localStorage.getItem("user");
+        if (rawUser) {
+          const parsedUser = JSON.parse(rawUser);
+          if (parsedUser && typeof parsedUser === "object") {
+            parsedUser.tenant = {
+              ...(parsedUser.tenant || {}),
+              pageShortcuts: updatedTenant.pageShortcuts || [],
+            };
+            localStorage.setItem("user", JSON.stringify(parsedUser));
+          }
+        }
         window.dispatchEvent(new Event("tenantUpdated"));
         window.dispatchEvent(new Event("storage"));
       } catch (storageErr) {
@@ -1324,8 +1374,80 @@ function CompanySettings() {
                     }}
                   >
                     <QrCode size={14} color="#059669" />
-                    <span>Invoices will generate a scan-and-pay UPI QR code automatically with the invoice balance amount pre-filled.</span>
+                    <span>Invoices, estimates, and receipts will generate a scan-and-pay UPI QR code automatically with the dynamic amount pre-filled.</span>
                   </div>
+
+                  {String(formData.upi || "").trim() && (
+                    <div
+                      style={{
+                        marginTop: "12px",
+                        padding: "12px 14px",
+                        background: "#f8fafc",
+                        border: "1px solid #e2e8f0",
+                        borderRadius: "10px",
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "14px",
+                        flexWrap: "wrap",
+                      }}
+                    >
+                      <div style={{ background: "#fff", padding: 6, borderRadius: 8, border: "1px solid #e2e8f0" }}>
+                        <QRCodeSVG
+                          value={upiLink(
+                            {
+                              name: formData.businessName?.trim() || "Business",
+                              upi: formData.upi.trim(),
+                            },
+                            { invoiceNumber: "PREVIEW" },
+                            {
+                              total: Math.round((Number(qrPreviewAmount) || 0) * 100),
+                              paid: 0,
+                              due: Math.round((Number(qrPreviewAmount) || 0) * 100),
+                            },
+                            {
+                              docLabel: "Invoice",
+                              docNumber: "PREVIEW",
+                              amountPaise: Math.round((Number(qrPreviewAmount) || 0) * 100),
+                            },
+                          )}
+                          size={86}
+                        />
+                      </div>
+
+                      <div style={{ flex: 1, minWidth: 200 }}>
+                        <div style={{ fontWeight: 700, fontSize: "0.86rem", color: "#0f172a" }}>
+                          Live Dynamic UPI QR Preview
+                        </div>
+                        <div style={{ fontSize: "0.78rem", color: "#475569", marginTop: 2 }}>
+                          VPA: <strong>{formData.upi.trim()}</strong>
+                        </div>
+                        <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
+                          <label style={{ fontSize: "0.76rem", color: "#64748b", fontWeight: 600 }}>
+                            Test Amount (₹):
+                          </label>
+                          <input
+                            type="number"
+                            min="1"
+                            step="0.01"
+                            value={qrPreviewAmount}
+                            onChange={(e) => setQrPreviewAmount(e.target.value)}
+                            style={{
+                              width: 110,
+                              height: 30,
+                              padding: "0 8px",
+                              border: "1px solid #cbd5e1",
+                              borderRadius: 6,
+                              fontSize: "0.82rem",
+                              fontWeight: 600,
+                            }}
+                          />
+                          <span style={{ fontSize: "0.75rem", color: "#059669", fontWeight: 600 }}>
+                            am={(Number(qrPreviewAmount) > 0 ? Number(qrPreviewAmount).toFixed(2) : "0.00")}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -1866,6 +1988,258 @@ function CompanySettings() {
                 </button>
               </div>
             )}
+          </div>
+
+          <div className="settings-card">
+            <div
+              className="settings-card-header"
+              style={{ justifyContent: "space-between", flexWrap: "wrap", gap: 12 }}
+            >
+              <div style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
+                <div
+                  className="settings-card-icon"
+                  style={{ background: "#eff6ff", color: "#2563eb" }}
+                >
+                  <Keyboard size={18} />
+                </div>
+                <div>
+                  <h2>Keyboard Shortcuts for Pages</h2>
+                  <p>
+                    Click any box and press a key combination (e.g. Alt + S, Alt + P, F2–F10) to jump directly to that page anywhere in the app
+                  </p>
+                </div>
+              </div>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                <button
+                  type="button"
+                  className="bcx-btn"
+                  style={{
+                    padding: "6px 12px",
+                    borderRadius: 8,
+                    border: "1px solid #cbd5e1",
+                    background: "#ffffff",
+                    fontSize: 12,
+                    fontWeight: 600,
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 6,
+                    cursor: "pointer",
+                  }}
+                  onClick={() => {
+                    const preset = {};
+                    DEFAULT_SHORTCUT_PRESETS.forEach((p) => {
+                      preset[p.route] = p.shortcut;
+                    });
+                    setShortcutMap(preset);
+                    toast.success("Suggested shortcuts filled — click Save Shortcuts to apply");
+                  }}
+                >
+                  <RotateCcw size={13} />
+                  <span>Load Suggested</span>
+                </button>
+                <button
+                  type="button"
+                  style={{
+                    padding: "6px 12px",
+                    borderRadius: 8,
+                    border: "1px solid #fecaca",
+                    background: "#fef2f2",
+                    color: "#dc2626",
+                    fontSize: 12,
+                    fontWeight: 600,
+                    cursor: "pointer",
+                  }}
+                  onClick={() => setShortcutMap({})}
+                >
+                  Clear All
+                </button>
+              </div>
+            </div>
+
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(auto-fill, minmax(290px, 1fr))",
+                gap: 12,
+                marginTop: 8,
+              }}
+            >
+              {SHORTCUT_PAGES.map((pg) => {
+                const currentKey = shortcutMap[pg.route] || "";
+                return (
+                  <div
+                    key={pg.route}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: 10,
+                      padding: "10px 12px",
+                      border: "1px solid #e2e8f0",
+                      borderRadius: 10,
+                      background: "#f8fafc",
+                    }}
+                  >
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontSize: 13, fontWeight: 600, color: "#0f172a" }}>
+                        {pg.label}
+                      </div>
+                      <div style={{ fontSize: 11, color: "#64748b", overflow: "hidden", textOverflow: "ellipsis" }}>
+                        {pg.route}
+                      </div>
+                    </div>
+
+                    <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
+                      <input
+                        type="text"
+                        readOnly
+                        data-shortcut-recorder="1"
+                        value={currentKey}
+                        placeholder="Press keys..."
+                        title="Click and press e.g. Alt+S or F4"
+                        style={{
+                          width: 118,
+                          height: 32,
+                          padding: "0 8px",
+                          borderRadius: 7,
+                          border: currentKey ? "1.5px solid #2563eb" : "1px solid #cbd5e1",
+                          background: "#ffffff",
+                          color: currentKey ? "#1d4ed8" : "#64748b",
+                          fontSize: 12,
+                          fontWeight: 700,
+                          textAlign: "center",
+                          cursor: "pointer",
+                        }}
+                        onKeyDown={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          if (e.key === "Backspace" || e.key === "Delete") {
+                            setShortcutMap((prev) => {
+                              const next = { ...prev };
+                              delete next[pg.route];
+                              return next;
+                            });
+                            return;
+                          }
+                          const recorded = recordShortcutFromEvent(e);
+                          if (!recorded) return;
+                          if (recorded.error) {
+                            toast.error(recorded.error);
+                            return;
+                          }
+                          const conflict = SHORTCUT_PAGES.find(
+                            (other) =>
+                              other.route !== pg.route &&
+                              (shortcutMap[other.route] || "").toUpperCase() ===
+                                recorded.combo.toUpperCase(),
+                          );
+                          if (conflict) {
+                            toast.error(
+                              `${recorded.combo} is already assigned to "${conflict.label}"`,
+                            );
+                            return;
+                          }
+                          setShortcutMap((prev) => ({
+                            ...prev,
+                            [pg.route]: recorded.combo,
+                          }));
+                        }}
+                      />
+                      {currentKey && (
+                        <button
+                          type="button"
+                          aria-label={`Clear shortcut for ${pg.label}`}
+                          onClick={() =>
+                            setShortcutMap((prev) => {
+                              const next = { ...prev };
+                              delete next[pg.route];
+                              return next;
+                            })
+                          }
+                          style={{
+                            width: 28,
+                            height: 28,
+                            borderRadius: 6,
+                            border: "1px solid #e2e8f0",
+                            background: "#ffffff",
+                            color: "#64748b",
+                            display: "inline-flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            cursor: "pointer",
+                          }}
+                        >
+                          <X size={13} />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="settings-card-footer" style={{ justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}>
+              <div className="settings-info">
+                <CheckCircle2 size={16} />
+                <span>
+                  Press Backspace/Delete inside any box to remove its shortcut.
+                </span>
+              </div>
+              <Button
+                type="button"
+                variant="primary"
+                disabled={savingShortcuts || saving || loading}
+                onClick={async () => {
+                  const { tenantId } = getCurrentTenantContext();
+                  if (!tenantId) {
+                    toast.error("Your account is not linked to a company");
+                    return;
+                  }
+                  const pageShortcuts = SHORTCUT_PAGES.filter(
+                    (p) => shortcutMap[p.route],
+                  ).map((p) => ({
+                    route: p.route,
+                    shortcut: shortcutMap[p.route],
+                    label: p.label,
+                  }));
+                  try {
+                    setSavingShortcuts(true);
+                    const res = await api.tenants.update(tenantId, { pageShortcuts });
+                    const updated = res?.data?.tenant || {
+                      ...(tenant || {}),
+                      pageShortcuts,
+                    };
+                    setTenant(updated);
+                    localStorage.setItem("tenant", JSON.stringify(updated));
+                    sessionStorage.setItem("selectedTenant", JSON.stringify(updated));
+                    const rawUser = localStorage.getItem("user");
+                    if (rawUser) {
+                      const parsedUser = JSON.parse(rawUser);
+                      if (parsedUser && typeof parsedUser === "object") {
+                        parsedUser.tenant = {
+                          ...(parsedUser.tenant || {}),
+                          pageShortcuts: updated.pageShortcuts || pageShortcuts,
+                        };
+                        localStorage.setItem("user", JSON.stringify(parsedUser));
+                      }
+                    }
+                    window.dispatchEvent(new Event("tenantUpdated"));
+                    toast.success("Page shortcuts saved");
+                  } catch (err) {
+                    toast.error(
+                      err?.response?.data?.message ||
+                        err?.message ||
+                        "Failed to save shortcuts",
+                    );
+                  } finally {
+                    setSavingShortcuts(false);
+                  }
+                }}
+              >
+                <Save size={16} />
+                {savingShortcuts ? "Saving..." : "Save Shortcuts"}
+              </Button>
+            </div>
           </div>
 
           <div className="settings-card">

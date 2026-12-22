@@ -3,6 +3,7 @@ import { X, Search, PlusCircle, Link2, Barcode, Check, Package, Sparkles } from 
 import toast from "react-hot-toast";
 import barcodeApi from "../../../services/modules/barcodeApi";
 import productApi from "../../../services/modules/productApi";
+import "./PosBilling.css";
 
 const COMMON_UNITS = ["PCS", "BOX", "PACK", "KG", "LITRE", "METER", "NOS"];
 const PACKAGING_PRESETS = [
@@ -354,7 +355,7 @@ export default function UnknownBarcodeModal({
 
         {/* TAB 1: Link Barcode to Existing Product */}
         {activeTab === "link" && (
-          <form onSubmit={handleLinkBarcode} style={{ padding: "12px 16px" }}>
+          <form onSubmit={handleLinkBarcode} className="pos-unknown-form">
             <div style={{ marginBottom: 12 }}>
               <label
                 style={{
@@ -513,7 +514,7 @@ export default function UnknownBarcodeModal({
                 2. Barcode Packaging Type:
               </label>
 
-              <div style={{ display: "flex", gap: 6, marginBottom: 10 }}>
+              <div className="pos-unknown-chips" style={{ marginBottom: 10 }}>
                 {PACKAGING_PRESETS.map((pre) => (
                   <button
                     key={pre.name}
@@ -539,7 +540,7 @@ export default function UnknownBarcodeModal({
                 ))}
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+              <div className="pos-unknown-grid-2">
                 <div>
                   <label
                     style={{ display: "block", fontSize: "0.75rem", color: "#64748b", marginBottom: 3 }}
@@ -584,7 +585,7 @@ export default function UnknownBarcodeModal({
               </div>
             </div>
 
-            <div className="pos-modal-footer" style={{ marginTop: 20, padding: 0 }}>
+            <div className="pos-modal-footer pos-unknown-footer">
               <button
                 type="button"
                 className="pos-btn-icon-subtle"
@@ -614,7 +615,7 @@ export default function UnknownBarcodeModal({
 
         {/* TAB 2: Quick Create New Product with this Barcode */}
         {activeTab === "create" && (
-          <form onSubmit={handleQuickCreate} style={{ padding: "12px 16px" }}>
+          <form onSubmit={handleQuickCreate} className="pos-unknown-form">
             <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
               <div>
                 <label
@@ -685,7 +686,7 @@ export default function UnknownBarcodeModal({
               </div>
 
               {/* Price and GST Inputs */}
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+              <div className="pos-unknown-grid-2">
                 <div>
                   <label
                     style={{
@@ -813,10 +814,8 @@ export default function UnknownBarcodeModal({
 
               {createForm.isBox && (
                 <div
+                  className="pos-unknown-grid-2"
                   style={{
-                    display: "grid",
-                    gridTemplateColumns: "1fr 1fr",
-                    gap: 10,
                     background: "#f8fafc",
                     padding: 8,
                     borderRadius: 6,
@@ -869,7 +868,7 @@ export default function UnknownBarcodeModal({
               )}
             </div>
 
-            <div className="pos-modal-footer" style={{ marginTop: 18, padding: 0 }}>
+            <div className="pos-modal-footer pos-unknown-footer">
               <button
                 type="button"
                 className="pos-btn-icon-subtle"

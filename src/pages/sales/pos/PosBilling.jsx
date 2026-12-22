@@ -47,6 +47,7 @@ import useKeyboardWedge from "../../barcode/useKeyboardWedge";
 import { lookupLocal, cacheServerHit } from "../../barcode/barcodeCatalog";
 import UnknownBarcodeModal from "./UnknownBarcodeModal";
 import CounterShiftModal from "./CounterShiftModal";
+import { upiLink, resolveTenantUpi } from "../../../invoice-templates/utils";
 import "./PosBilling.css";
 
 /* --------------------------------------------------------------------------
@@ -115,11 +116,19 @@ export default function PosBilling() {
   // Storage and User Context
   const tenant = useMemo(() => {
     try {
+      const sessionTenant = JSON.parse(sessionStorage.getItem("selectedTenant") || "null");
+      if (sessionTenant && typeof sessionTenant === "object") return sessionTenant;
       return JSON.parse(localStorage.getItem("tenant") || "{}");
     } catch {
       return {};
     }
   }, []);
+
+  const tenantUpiId = useMemo(() => resolveTenantUpi(tenant), [tenant]);
+  const tenantDisplayName = useMemo(
+    () => tenant?.businessName || tenant?.companyName || tenant?.name || "TRUEBILL STORE",
+    [tenant],
+  );
 
   const user = useMemo(() => {
     try {
@@ -135,6 +144,7 @@ export default function PosBilling() {
   const [loadingProducts, setLoadingProducts] = useState(true);
   const [selectedCategory, setSelectedCategory] = useState("ALL");
   const [viewMode, setViewMode] = useState("grid"); // 'grid' | 'table'
+  const [mobileTab, setMobileTab] = useState("catalog"); // 'catalog' | 'cart' (<=900px)
 
   // State: Barcode & Product Search
   const [scanQuery, setScanQuery] = useState("");
@@ -1024,7 +1034,7 @@ export default function PosBilling() {
           activeTenant?.address || activeTenant?.city || "Retail Counter",
         companyPhone: activeTenant?.phone || "",
         companyGstin: activeTenant?.gstNo || activeTenant?.gstin || "",
-        upiId: activeTenant?.upiId || "merchant@upi",
+        upiId: resolveTenantUpi(activeTenant),
       };
 
       setSavedInvoice(invoiceObj);
@@ -1057,7 +1067,7 @@ export default function PosBilling() {
   };
 
   return (
-    <div className="pos-container">
+    <div className="pos-container" data-mobile-tab={mobileTab}>
       {/* ====================================================================
           1. Header Navigation Bar
           ==================================================================== */}
@@ -1139,6 +1149,33 @@ export default function PosBilling() {
         </div>
       </header>
 
+      {/* Mobile Tab Switcher (hidden on desktop) */}
+      <div className="pos-mobile-tabs" role="tablist" aria-label="POS workspace view">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mobileTab === "catalog"}
+          className={`pos-mobile-tab-btn ${mobileTab === "catalog" ? "active" : ""}`}
+          onClick={() => setMobileTab("catalog")}
+        >
+          <LayoutGrid size={15} />
+          <span>Products ({filteredProducts.length})</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mobileTab === "cart"}
+          className={`pos-mobile-tab-btn ${mobileTab === "cart" ? "active" : ""}`}
+          onClick={() => setMobileTab("cart")}
+        >
+          <ShoppingCart size={15} />
+          <span>Cart ({cartItems.length})</span>
+          {cartItems.length > 0 && (
+            <strong className="pos-mobile-tab-amt">{fmtCurrency(totals.grandTotal)}</strong>
+          )}
+        </button>
+      </div>
+
       {/* ====================================================================
           2. Main Split View: Left Catalog & Right Cart
           ==================================================================== */}
@@ -1149,7 +1186,7 @@ export default function PosBilling() {
         <section className="pos-catalog-panel">
           {/* Scanner Box & Camera Scanner */}
           <div className="pos-search-section">
-            <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+            <div className="pos-scanner-row">
               <form onSubmit={handleScannerSubmit} className="pos-scanner-box" style={{ flex: 1 }}>
                 <Barcode className="pos-scanner-icon" size={22} />
                 <input
@@ -1165,17 +1202,7 @@ export default function PosBilling() {
 
               <button
                 type="button"
-                className="pos-btn-icon-subtle"
-                style={{
-                  height: 42,
-                  padding: "0 12px",
-                  gap: 6,
-                  background: "#eff6ff",
-                  color: "var(--primary-color, #2563eb)",
-                  borderColor: "#bfdbfe",
-                  fontWeight: 600,
-                  whiteSpace: "nowrap",
-                }}
+                className="pos-btn-icon-subtle pos-camera-scan-btn"
                 onClick={() => setCameraModalOpen(true)}
                 title="Scan with Camera"
               >
@@ -1448,14 +1475,15 @@ export default function PosBilling() {
                       key={item.productId}
                       className={lastScannedId === item.productId ? "pos-row-scanned" : ""}
                     >
-                      <td>
+                      <td className="pos-cell-item">
                         <div className="pos-cart-item-title">{item.name}</div>
                         <div className="pos-cart-item-sku">
                           {item.productCode} • {item.gstRate}% GST
                         </div>
                       </td>
 
-                      <td style={{ textAlign: "center" }}>
+                      <td className="pos-cell-qty" style={{ textAlign: "center" }}>
+                        <span className="pos-cart-mobile-label">Qty</span>
                         <div className="pos-qty-counter">
                           <button
                             type="button"
@@ -1482,7 +1510,8 @@ export default function PosBilling() {
                         </div>
                       </td>
 
-                      <td style={{ textAlign: "right" }}>
+                      <td className="pos-cell-rate" style={{ textAlign: "right" }}>
+                        <span className="pos-cart-mobile-label">Rate (₹)</span>
                         <input
                           type="number"
                           step="0.01"
@@ -1492,11 +1521,19 @@ export default function PosBilling() {
                         />
                       </td>
 
-                      <td style={{ textAlign: "right", fontWeight: 700 }}>
-                        {fmtCurrency(item.lineTotal)}
+                      <td className="pos-cell-total" style={{ textAlign: "right", fontWeight: 700 }}>
+                        <span>{fmtCurrency(item.lineTotal)}</span>
+                        <button
+                          type="button"
+                          className="pos-btn-del-item pos-cart-mobile-del"
+                          onClick={() => removeItem(idx)}
+                          title="Remove Item"
+                        >
+                          <Trash2 size={14} />
+                        </button>
                       </td>
 
-                      <td style={{ textAlign: "center" }}>
+                      <td className="pos-cell-del" style={{ textAlign: "center" }}>
                         <button
                           type="button"
                           className="pos-btn-del-item"
@@ -1568,6 +1605,34 @@ export default function PosBilling() {
                 <User size={15} /> Credit (Udhaar)
               </button>
             </div>
+
+            {/* Live Dynamic UPI QR Preview */}
+            {paymentMode === "UPI" && totals.grandTotal > 0 && (
+              <div className="pos-upi-live-box">
+                {tenantUpiId ? (
+                  <>
+                    <QRCodeSVG
+                      value={upiLink(
+                        { name: tenantDisplayName, upi: tenantUpiId },
+                        { invoiceNumber: billNumber },
+                        { total: Math.round(totals.grandTotal * 100), paid: 0, due: Math.round(totals.grandTotal * 100) },
+                        { docLabel: "POS", docNumber: billNumber, amountPaise: Math.round(totals.grandTotal * 100) },
+                      )}
+                      size={76}
+                    />
+                    <div className="pos-upi-live-meta">
+                      <strong>Scan &amp; Pay {fmtCurrency(totals.grandTotal)}</strong>
+                      <span>UPI ID: {tenantUpiId}</span>
+                      <small>Dynamic QR updates automatically with bill total</small>
+                    </div>
+                  </>
+                ) : (
+                  <div className="pos-upi-live-missing">
+                    Add your Company UPI ID / VPA in <strong>Company Settings → Bank &amp; UPI Payment Details</strong> to show a live dynamic QR.
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Cash Fast Tender Pills & Change Calculator */}
             {paymentMode === "CASH" && (
@@ -1656,6 +1721,26 @@ export default function PosBilling() {
           </div>
         </section>
       </div>
+
+      {/* Mobile Sticky Bottom Checkout Bar (Catalog tab only, <=900px) */}
+      {mobileTab === "catalog" && cartItems.length > 0 && (
+        <div className="pos-mobile-bottom-bar">
+          <div className="pos-mobile-bottom-info">
+            <span className="pos-mobile-bottom-count">
+              {cartItems.length} {cartItems.length === 1 ? "item" : "items"} · Qty {totals.totalQty}
+            </span>
+            <strong className="pos-mobile-bottom-total">{fmtCurrency(totals.grandTotal)}</strong>
+          </div>
+          <button
+            type="button"
+            className="pos-mobile-bottom-cta"
+            onClick={() => setMobileTab("cart")}
+          >
+            <span>View Cart & Pay</span>
+            <ArrowRight size={16} />
+          </button>
+        </div>
+      )}
 
       {/* ====================================================================
           3. Modal: Thermal Receipt Print Preview (80mm / 58mm)
@@ -1759,13 +1844,20 @@ export default function PosBilling() {
                 )}
 
                 {/* QR Code for UPI */}
-                {savedInvoice.paymentMode === "UPI" && (
+                {savedInvoice.paymentMode === "UPI" && savedInvoice.upiId && (
                   <div className="pos-thermal-center" style={{ marginTop: 10 }}>
                     <QRCodeSVG
-                      value={`upi://pay?pa=${savedInvoice.upiId}&pn=${encodeURIComponent(savedInvoice.companyName)}&am=${savedInvoice.totals.grandTotal}&cu=INR`}
+                      value={upiLink(
+                        { name: savedInvoice.companyName, upi: savedInvoice.upiId },
+                        { invoiceNumber: savedInvoice.invoiceNumber },
+                        { total: Math.round((savedInvoice.totals.grandTotal || 0) * 100), paid: 0, due: Math.round((savedInvoice.totals.grandTotal || 0) * 100) },
+                        { docLabel: "Bill", docNumber: savedInvoice.invoiceNumber, amountPaise: Math.round((savedInvoice.totals.grandTotal || 0) * 100) },
+                      )}
                       size={90}
                     />
-                    <div style={{ fontSize: "10px", marginTop: 4 }}>Scan & Pay via any UPI App</div>
+                    <div style={{ fontSize: "10px", marginTop: 4 }}>
+                      Scan &amp; Pay {fmtCurrency(savedInvoice.totals.grandTotal)} · {savedInvoice.upiId}
+                    </div>
                   </div>
                 )}
 
@@ -1865,7 +1957,7 @@ export default function PosBilling() {
           ==================================================================== */}
       {showAddCustomerModal && (
         <div className="pos-modal-overlay" onClick={() => setShowAddCustomerModal(false)}>
-          <div className="pos-modal-card" style={{ maxWidth: 380 }} onClick={(e) => e.stopPropagation()}>
+          <div className="pos-modal-card pos-quick-cust-modal" onClick={(e) => e.stopPropagation()}>
             <div className="pos-modal-header">
               <h3>
                 <UserPlus size={18} className="text-primary" />
@@ -1880,22 +1972,13 @@ export default function PosBilling() {
               </button>
             </div>
 
-            <form onSubmit={handleCreateCustomer}>
-              <div style={{ padding: 16, display: "flex", flexDirection: "column", gap: 12 }}>
-                <div>
-                  <label style={{ display: "block", fontSize: "0.8rem", fontWeight: 600, marginBottom: 4 }}>
-                    Customer Name *
-                  </label>
+            <form onSubmit={handleCreateCustomer} className="pos-quick-cust-form">
+              <div className="pos-quick-cust-fields">
+                <div className="pos-quick-cust-field">
+                  <label>Customer Name *</label>
                   <input
                     type="text"
                     required
-                    style={{
-                      width: "100%",
-                      padding: "8px 10px",
-                      border: "1px solid #cbd5e1",
-                      borderRadius: 6,
-                      fontSize: "0.85rem",
-                    }}
                     placeholder="Enter customer name"
                     value={newCustomerData.customerName}
                     onChange={(e) =>
@@ -1905,19 +1988,12 @@ export default function PosBilling() {
                   />
                 </div>
 
-                <div>
-                  <label style={{ display: "block", fontSize: "0.8rem", fontWeight: 600, marginBottom: 4 }}>
-                    Mobile Number
-                  </label>
+                <div className="pos-quick-cust-field">
+                  <label>Mobile Number</label>
                   <input
-                    type="text"
-                    style={{
-                      width: "100%",
-                      padding: "8px 10px",
-                      border: "1px solid #cbd5e1",
-                      borderRadius: 6,
-                      fontSize: "0.85rem",
-                    }}
+                    type="tel"
+                    inputMode="numeric"
+                    maxLength={15}
                     placeholder="10-digit mobile number"
                     value={newCustomerData.phone}
                     onChange={(e) =>
@@ -1926,18 +2002,9 @@ export default function PosBilling() {
                   />
                 </div>
 
-                <div>
-                  <label style={{ display: "block", fontSize: "0.8rem", fontWeight: 600, marginBottom: 4 }}>
-                    Type
-                  </label>
+                <div className="pos-quick-cust-field">
+                  <label>Customer Type</label>
                   <select
-                    style={{
-                      width: "100%",
-                      padding: "8px 10px",
-                      border: "1px solid #cbd5e1",
-                      borderRadius: 6,
-                      fontSize: "0.85rem",
-                    }}
                     value={newCustomerData.customerType}
                     onChange={(e) =>
                       setNewCustomerData((prev) => ({ ...prev, customerType: e.target.value }))
@@ -1949,7 +2016,7 @@ export default function PosBilling() {
                 </div>
               </div>
 
-              <div className="pos-modal-footer">
+              <div className="pos-modal-footer pos-quick-cust-footer">
                 <button
                   type="button"
                   className="pos-btn-icon-subtle"
@@ -1959,7 +2026,7 @@ export default function PosBilling() {
                 </button>
                 <button
                   type="submit"
-                  className="pos-btn-print"
+                  className="pos-btn-checkout"
                   disabled={creatingCustomer}
                 >
                   {creatingCustomer ? "Saving..." : "Save Customer"}
@@ -1974,12 +2041,14 @@ export default function PosBilling() {
           ==================================================================== */}
       <ScanBarcodeModal
         open={cameraModalOpen}
+        allowContinuous
+        defaultContinuous
         onClose={() => setCameraModalOpen(false)}
         onFound={(item) => {
-          setCameraModalOpen(false);
+          if (!item?.continuous) setCameraModalOpen(false);
           if (item?.product) {
-            const convQty = Number(item.packaging?.conversionQuantity) || 1;
-            addToCart(item.product, convQty);
+            const qty = Number(item.quantity) || Number(item.packaging?.conversionQuantity) || 1;
+            addToCart(item.product, qty);
           } else if (item) {
             addToCart(item, 1);
           }

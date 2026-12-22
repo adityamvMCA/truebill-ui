@@ -353,16 +353,20 @@ function SupplierRegistration({ isOpen, onClose, onSave, editData = null }) {
 
   const footer = (
     <>
-      <Button
-        type="button"
-        variant="secondary"
-        onClick={onClose}
-        disabled={saving}
-      >
-        Cancel
-      </Button>
+      <span className="quick-modal-footer-hint">
+        Creates supplier ledger under Sundry Creditors
+      </span>
 
       <div className="box-modal-footer-actions">
+        <Button
+          type="button"
+          variant="secondary"
+          onClick={onClose}
+          disabled={saving}
+        >
+          Cancel
+        </Button>
+
         <Button
           type="button"
           variant="primary"
@@ -390,6 +394,7 @@ function SupplierRegistration({ isOpen, onClose, onSave, editData = null }) {
           ? "Update supplier information"
           : "Create a supplier under Sundry Creditors"
       }
+      icon={<Building2 size={18} />}
       width="1100px"
       footer={footer}
     >

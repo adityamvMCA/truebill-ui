@@ -53,6 +53,7 @@ import CounterShiftModal from "../pos/CounterShiftModal";
 import { PrintInvoiceButton } from "../../../invoice-templates/TemplateManager";
 import ShareInvoiceButton from "../invoices/ShareInvoice";
 import { SALES_PATHS, formatPaise, getErrors } from "../invoices/salesInvoiceUtils";
+import { upiLink, resolveTenantUpi } from "../../../invoice-templates/utils";
 import "../pos/PosBilling.css";
 import "./QuickBill.css";
 
@@ -150,6 +151,7 @@ export default function QuickBill() {
   const [loadingProducts, setLoadingProducts] = useState(true);
   const [selectedCategory, setSelectedCategory] = useState("ALL");
   const [viewMode, setViewMode] = useState("grid");
+  const [mobileTab, setMobileTab] = useState("catalog"); // 'catalog' | 'cart' (<=960px)
   const [scanQuery, setScanQuery] = useState("");
   const [lastScannedId, setLastScannedId] = useState(null);
 
@@ -707,6 +709,7 @@ export default function QuickBill() {
     if (held.paymentMode) setPaymentMode(held.paymentMode);
     setHeldBills((prev) => prev.filter((b) => b.id !== held.id));
     setShowHeldModal(false);
+    setMobileTab("cart");
     toast.success("Held bill restored");
   };
 
@@ -940,10 +943,10 @@ export default function QuickBill() {
   const companyAddress = tenant?.address || tenant?.city || "Retail Counter";
   const companyPhone = tenant?.phone || "";
   const companyGstin = tenant?.gstNo || tenant?.gstin || "";
-  const upiId = tenant?.upiId || "merchant@upi";
+  const upiId = resolveTenantUpi(tenant);
 
   return (
-    <div className="pos-container qb-container">
+    <div className="pos-container qb-container" data-mobile-tab={mobileTab}>
       {/* Header */}
       <header className="pos-header-bar qb-header-bar">
         <div className="pos-header-left qb-header-left">
@@ -1032,6 +1035,33 @@ export default function QuickBill() {
           </button>
         </div>
       </header>
+
+      {/* Mobile Tab Switcher (hidden on desktop >960px) */}
+      <div className="pos-mobile-tabs qb-mobile-tabs" role="tablist" aria-label="Quick Bill view">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mobileTab === "catalog"}
+          className={`pos-mobile-tab-btn ${mobileTab === "catalog" ? "active" : ""}`}
+          onClick={() => setMobileTab("catalog")}
+        >
+          <LayoutGrid size={15} />
+          <span>Products ({filteredProducts.length})</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mobileTab === "cart"}
+          className={`pos-mobile-tab-btn ${mobileTab === "cart" ? "active" : ""}`}
+          onClick={() => setMobileTab("cart")}
+        >
+          <ShoppingCart size={15} />
+          <span>Bill / Cart ({cartItems.length})</span>
+          {cartItems.length > 0 && (
+            <strong className="pos-mobile-tab-amt">{fmtCurrency(totals.grandTotal)}</strong>
+          )}
+        </button>
+      </div>
 
       {/* Main Split Workspace */}
       <div className="pos-body-split qb-body-split">
@@ -1840,6 +1870,33 @@ export default function QuickBill() {
               </div>
             )}
 
+            {paymentMode === "UPI" && totals.grandTotal > 0 && (
+              <div className="pos-upi-live-box">
+                {upiId ? (
+                  <>
+                    <QRCodeSVG
+                      value={upiLink(
+                        { name: companyName, upi: upiId },
+                        { invoiceNumber: "QuickBill" },
+                        { total: Math.round(totals.grandTotal * 100), paid: 0, due: Math.round(totals.grandTotal * 100) },
+                        { docLabel: "QuickBill", docNumber: "", amountPaise: Math.round(totals.grandTotal * 100) },
+                      )}
+                      size={74}
+                    />
+                    <div className="pos-upi-live-meta">
+                      <strong>Scan &amp; Pay {fmtCurrency(totals.grandTotal)}</strong>
+                      <span>UPI ID: {upiId}</span>
+                      <small>Dynamic QR updates live with cart &amp; discount</small>
+                    </div>
+                  </>
+                ) : (
+                  <div className="pos-upi-live-missing">
+                    Add your Company UPI ID / VPA in <strong>Company Settings → Bank &amp; UPI Payment Details</strong> to enable live scan &amp; pay QR.
+                  </div>
+                )}
+              </div>
+            )}
+
             {paymentMode === "CASH" && (
               <div className="pos-cash-tender-box qb-cash-tender-box">
                 <div className="pos-fast-cash-pills">
@@ -1917,6 +1974,26 @@ export default function QuickBill() {
           </div>
         </section>
       </div>
+
+      {/* Mobile Sticky Bottom Checkout Bar (Catalog tab only, <=960px) */}
+      {mobileTab === "catalog" && cartItems.length > 0 && (
+        <div className="pos-mobile-bottom-bar qb-mobile-bottom-bar">
+          <div className="pos-mobile-bottom-info">
+            <span className="pos-mobile-bottom-count">
+              {cartItems.length} {cartItems.length === 1 ? "item" : "items"} · Qty {totals.totalQty}
+            </span>
+            <strong className="pos-mobile-bottom-total">{fmtCurrency(totals.grandTotal)}</strong>
+          </div>
+          <button
+            type="button"
+            className="pos-mobile-bottom-cta"
+            onClick={() => setMobileTab("cart")}
+          >
+            <span>View Bill & Pay</span>
+            <ArrowRight size={16} />
+          </button>
+        </div>
+      )}
 
       {/* Modal: Completed Quick Bill + Thermal Print + GST Invoice + Share */}
       {showReceiptModal && savedResult?.invoice && (
@@ -2059,21 +2136,35 @@ export default function QuickBill() {
                   </>
                 )}
 
-                {paymentMode === "UPI" && (
-                  <div className="pos-thermal-center" style={{ marginTop: 10 }}>
-                    <QRCodeSVG
-                      value={`upi://pay?pa=${upiId}&pn=${encodeURIComponent(
-                        companyName
-                      )}&am=${((savedResult.invoice.totalAmountPaise || 0) / 100).toFixed(
-                        2
-                      )}&cu=INR`}
-                      size={88}
-                    />
-                    <div style={{ fontSize: "10px", marginTop: 4 }}>
-                      Scan & Pay via UPI
-                    </div>
-                  </div>
-                )}
+                {upiId &&
+                  (paymentMode === "UPI" || (savedResult.invoice.outstandingAmountPaise || 0) > 0) &&
+                  (() => {
+                    const qrPaise =
+                      (savedResult.invoice.outstandingAmountPaise || 0) > 0
+                        ? savedResult.invoice.outstandingAmountPaise
+                        : savedResult.invoice.totalAmountPaise || 0;
+                    if (!(qrPaise > 0)) return null;
+                    return (
+                      <div className="pos-thermal-center" style={{ marginTop: 10 }}>
+                        <QRCodeSVG
+                          value={upiLink(
+                            { name: companyName, upi: upiId },
+                            savedResult.invoice,
+                            {
+                              total: savedResult.invoice.totalAmountPaise || qrPaise,
+                              paid: savedResult.invoice.paidAmountPaise || 0,
+                              due: qrPaise,
+                            },
+                            { amountPaise: qrPaise },
+                          )}
+                          size={88}
+                        />
+                        <div style={{ fontSize: "10px", marginTop: 4 }}>
+                          Scan &amp; Pay {formatPaise(qrPaise)} · {upiId}
+                        </div>
+                      </div>
+                    );
+                  })()}
 
                 <div
                   className="pos-thermal-center"
@@ -2211,11 +2302,14 @@ export default function QuickBill() {
       {/* Camera Barcode Scanner */}
       <ScanBarcodeModal
         open={cameraModalOpen}
+        allowContinuous
+        defaultContinuous
         onClose={() => setCameraModalOpen(false)}
         onFound={(item) => {
-          setCameraModalOpen(false);
+          if (!item?.continuous) setCameraModalOpen(false);
           if (item?.product) {
-            addToCart(item.product, Number(item.packaging?.conversionQuantity) || 1);
+            const qty = Number(item.quantity) || Number(item.packaging?.conversionQuantity) || 1;
+            addToCart(item.product, qty);
           } else if (item) {
             addToCart(item, 1);
           }

@@ -11,6 +11,7 @@ import {
   IndianRupee,
   Package,
   Pencil,
+  ScanBarcode,
   Settings,
 } from "lucide-react";
 
@@ -22,6 +23,7 @@ import Textarea from "../../components/common/Form/Textarea";
 import SectionModal from "../../components/common/Modal/SectionModal";
 import StatusField from "../../components/common/StatusField/StatusField";
 import MasterFieldInput from "./MasterFieldInput";
+import BarcodeManager from "../barcode/BarcodeManager";
 
 import api from "../../services/api";
 
@@ -42,6 +44,11 @@ const SECTIONS = [
     id: "inventory",
     label: "Inventory",
     icon: Package,
+  },
+  {
+    id: "barcode",
+    label: "Barcodes & Labels",
+    icon: ScanBarcode,
   },
   {
     id: "advanced",
@@ -1409,6 +1416,16 @@ function ProductDetailsModal({
 
       case "inventory":
         return renderInventory();
+
+      case "barcode":
+        return original.type === "SERVICE" ? (
+          <div className="product-form-info">
+            <strong>Service Product</strong>
+            <p>Barcodes apply to Goods only.</p>
+          </div>
+        ) : (
+          <BarcodeManager product={original} />
+        );
 
       case "advanced":
         return renderAdvanced();

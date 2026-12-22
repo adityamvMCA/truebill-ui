@@ -1,3 +1,4 @@
+import { QRCodeSVG } from "qrcode.react";
 import { COMPANY, LABELS as L } from "./templates.config";
 import { SALES_ORDER_TEMPLATES } from "./salesOrder.templates";
 import { SALES_QUOTATION_TEMPLATES } from "./salesQuotation.templates";
@@ -5,7 +6,7 @@ import { PURCHASE_ORDER_TEMPLATES } from "./purchaseOrder.templates";
 import { PURCHASE_REQUISITION_TEMPLATES } from "./purchaseRequisition.templates";
 import { PURCHASE_RFQ_TEMPLATES } from "./purchaseRfq.templates";
 import { SUPPLIER_QUOTATION_TEMPLATES } from "./supplierQuotation.templates";
-import { rs, fmtDate, amountInWords, addrText, resolveTemplate, buildInvoiceVM } from "./utils";
+import { rs, fmtDate, amountInWords, addrText, resolveTemplate, buildInvoiceVM, upiLink } from "./utils";
 import { Header, docVars, useDocStyles } from "./shared";
 import { useDesignStyles } from "./designs";
 import { getTenantCompany } from "./tenantCompany";
@@ -231,8 +232,43 @@ function TotalsBox({ vm, design = false }) {
   );
 }
 
+function CommercialPaymentBlock({ cfg, co, invoice, vm, docKind, docNo, designer = false, qrSize = 72 }) {
+  if (docKind !== "salesQuotation" && docKind !== "salesOrder") return null;
+  const s = cfg.show || {};
+  const b = co.bank || {};
+  const hasBankInfo = Boolean(s.bank && (b.accountNo || b.name || (s.upi && co.upi)));
+  const amountPaise = Number(vm?.total || invoice?.totalAmountPaise || 0);
+  const qrUri = s.qr && co.upi ? upiLink(co, invoice, vm, {
+    docLabel: docKind === "salesQuotation" ? "Estimate" : "Order",
+    docNumber: docNo,
+    amountPaise,
+  }) : "";
+  if (!hasBankInfo && !qrUri) return null;
+
+  return (
+    <div style={{ display: "flex", gap: 12, alignItems: "flex-start", justifyContent: "space-between", flexWrap: "wrap", marginTop: 6 }}>
+      {hasBankInfo && (
+        <div className={designer ? "xd-bank" : "sm"}>
+          {designer ? <h5>{L.bank}</h5> : <div className="muted">{L.bank}</div>}
+          {(b.name || b.branch) && <div>{b.name} {b.branch ? `- ${b.branch}` : ""}</div>}
+          {b.accountNo && <div>A/c: {b.accountNo}</div>}
+          {b.ifsc && <div>IFSC: {b.ifsc}</div>}
+          {s.upi && co.upi && <div>{L.upi}: {co.upi}</div>}
+        </div>
+      )}
+      {qrUri && (
+        <div className={designer ? "xd-qr" : "sm c"}>
+          <QRCodeSVG value={qrUri} size={qrSize} />
+          <div className={designer ? undefined : "muted"}>{L.scanToPay}</div>
+          {amountPaise > 0 && <div><b>₹ {rs(amountPaise)}</b></div>}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function renderDesignerCommercial({ cfg, co, invoice, meta, items, vm, ctx }) {
-  const { title, docNo, docDate, dueDate, refVal, partyName, partyCode, partyGstin, partyPhone, partyAddress, shipAddress } = ctx;
+  const { docKind, title, docNo, docDate, dueDate, refVal, partyName, partyCode, partyGstin, partyPhone, partyAddress, shipAddress } = ctx;
 
   if (cfg.layout === "x-aurora") {
     return (
@@ -286,6 +322,7 @@ function renderDesignerCommercial({ cfg, co, invoice, meta, items, vm, ctx }) {
                 {cfg.show.amountInWords && vm.total > 0 && (
                   <div className="sm"><h5>{L.inWords}</h5><b>{amountInWords(vm.total)}</b></div>
                 )}
+                <CommercialPaymentBlock cfg={cfg} co={co} invoice={invoice} vm={vm} docKind={docKind} docNo={docNo} designer qrSize={72} />
                 {invoice.notes && <div className="xd-terms" style={{ marginTop: 6 }}><h5>{L.notes}</h5><div className="xd-pre">{invoice.notes}</div></div>}
               </div>
               <div><TotalsBox vm={vm} design /></div>
@@ -344,6 +381,7 @@ function renderDesignerCommercial({ cfg, co, invoice, meta, items, vm, ctx }) {
             <div className="ex-bottom">
               <div>
                 {cfg.show.amountInWords && vm.total > 0 && <div className="sm"><h5>{L.inWords}</h5><b>{amountInWords(vm.total)}</b></div>}
+                <CommercialPaymentBlock cfg={cfg} co={co} invoice={invoice} vm={vm} docKind={docKind} docNo={docNo} designer qrSize={72} />
                 {invoice.notes && <div className="sm muted" style={{ marginTop: 6 }}>{invoice.notes}</div>}
               </div>
               <div className="ex-tot"><TotalsBox vm={vm} design /></div>
@@ -395,6 +433,7 @@ function renderDesignerCommercial({ cfg, co, invoice, meta, items, vm, ctx }) {
           <div className="ed-foot">
             <div>
               {cfg.show.amountInWords && vm.total > 0 && <div className="sm"><h5>{L.inWords}</h5><b>{amountInWords(vm.total)}</b></div>}
+              <CommercialPaymentBlock cfg={cfg} co={co} invoice={invoice} vm={vm} docKind={docKind} docNo={docNo} designer qrSize={70} />
               {invoice.notes && <div className="xd-terms" style={{ marginTop: 6 }}><h5>{L.notes}</h5>{invoice.notes}</div>}
             </div>
             <div>
@@ -448,6 +487,7 @@ function renderDesignerCommercial({ cfg, co, invoice, meta, items, vm, ctx }) {
           <div className="pr-bottom">
             <div>
               {cfg.show.amountInWords && vm.total > 0 && <div className="sm"><h5>{L.inWords}</h5><b>{amountInWords(vm.total)}</b></div>}
+              <CommercialPaymentBlock cfg={cfg} co={co} invoice={invoice} vm={vm} docKind={docKind} docNo={docNo} designer qrSize={72} />
               {invoice.notes && <div className="sm muted" style={{ marginTop: 6 }}>{invoice.notes}</div>}
             </div>
             <div className="pr-tot"><TotalsBox vm={vm} design /></div>
@@ -476,11 +516,17 @@ export default function CommercialOrderTemplate({
   const presets = PRESETS_BY_KIND[docKind] || SALES_ORDER_TEMPLATES;
   const cfg = resolveTemplate(presets, templateId, template);
   const tenant = getTenantCompany();
-  const co = { ...COMPANY, ...tenant, ...company };
+  const co = {
+    ...COMPANY,
+    ...tenant,
+    ...company,
+    bank: { ...COMPANY.bank, ...tenant.bank, ...company?.bank },
+  };
   const vm = buildInvoiceVM(invoice);
   const items = Array.isArray(invoice.items) && invoice.items.length ? vm.items : [];
 
   const ctx = {
+    docKind,
     title: cfg.title || meta.title,
     docNo: meta.getNumber(invoice) || "-",
     docDate: meta.getDate(invoice),
@@ -579,6 +625,9 @@ export default function CommercialOrderTemplate({
               <div className="box sm">
                 <b>{L.inWords}:</b> {amountInWords(vm.total)}
               </div>
+            )}
+            {(docKind === "salesQuotation" || docKind === "salesOrder") && (
+              <CommercialPaymentBlock cfg={cfg} co={co} invoice={invoice} vm={vm} docKind={docKind} docNo={ctx.docNo} qrSize={cfg.paper === "A5" ? 64 : 76} />
             )}
             {(invoice.notes || invoice.deliveryTerms || invoice.termsAndConditions) && (
               <div className="box sm">

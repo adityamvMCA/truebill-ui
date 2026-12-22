@@ -279,6 +279,18 @@ body.barcode-scanner-active .bcx-laser {
   flex-shrink: 0;
   z-index: 2;
 }
+.bcx-scan-title-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.bcx-scan-top-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
 .bcx-scan-title {
   color: #fff;
   font-size: 16px;
@@ -471,3 +483,70 @@ body.barcode-scanner-active .bcx-laser {
   white-space: nowrap;
 }
 .bcx-scan-footer .bcx-btn.is-primary:disabled { opacity: 0.45; }
+
+/* ============================================================
+   Inline Barcode Quick-Scan Bar (Sales / Purchase Create)
+   ============================================================ */
+.bcx-inline-scanbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  border: 1px solid var(--border-color, #e2e8f0);
+  border-radius: 10px;
+  background: var(--page-bg, #f8fafc);
+}
+.bcx-inline-scanform {
+  flex: 1;
+  min-width: 220px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  height: 38px;
+  border: 1px solid var(--border-color, #cbd5e1);
+  border-radius: 8px;
+  background: var(--card-bg, #ffffff);
+}
+.bcx-inline-scanform input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--text-primary, #0f172a);
+  font: inherit;
+  font-size: 13px;
+}
+.bcx-inline-scan-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.bcx-inline-scan-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border-color, #cbd5e1);
+  background: var(--card-bg, #ffffff);
+  color: var(--text-primary, #0f172a);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.bcx-inline-scan-btn.is-primary {
+  background: #eff6ff;
+  border-color: #93c5fd;
+  color: #1d4ed8;
+}
+.bcx-inline-scan-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

@@ -15,6 +15,8 @@ import ProductDetailsModal from "./ProductDetailsModal";
 
 import "./products-list.css";
 import ScanBarcodeModal from "../barcode/ScanBarcodeModal";
+import { LabelPrintDialog, packLabel } from "../barcode/LabelPrint";
+import barcodeApi from "../../services/modules/barcodeApi";
 import { BarChart3 } from "lucide-react";
 
 const INITIAL_CONFIRM_STATE = {
@@ -347,6 +349,7 @@ function ProductsList() {
   const [showProductModal, setShowProductModal] = useState(false);
   const [scanOpen, setScanOpen] = useState(false);
   const [newBarcode, setNewBarcode] = useState("");
+  const [printLabelsList, setPrintLabelsList] = useState(null);
 
   const location = useLocation();
   const navigate = useNavigate();
@@ -1371,6 +1374,48 @@ function ProductsList() {
             action: (rows) => confirmBulkAction(rows, "INACTIVE"),
           },
           {
+            key: "printBarcodes",
+            label: "Print Barcodes",
+            action: async (rows) => {
+              const goods = rows.filter((r) => r?.type !== "SERVICE" && r?._id);
+              if (!goods.length) {
+                toast.error("Select at least one Goods product to print barcodes.");
+                return;
+              }
+              try {
+                const res = await barcodeApi.labels(goods.map((r) => r._id));
+                const serverLabels = Array.isArray(res?.data?.data) ? res.data.data : [];
+                const byCode = new Map(serverLabels.map((l) => [l.sku, l]));
+                const labels = goods.map((p) => {
+                  const found = byCode.get(p.productCode);
+                  if (found) {
+                    return {
+                      name: found.name,
+                      sku: found.sku,
+                      barcode: found.barcode,
+                      barcodeType: found.barcodeType,
+                      packaging: packLabel(found.packagingName, found.conversionQuantity),
+                      price: found.price,
+                      mrp: p.mrp,
+                    };
+                  }
+                  return {
+                    name: p.name,
+                    sku: p.productCode,
+                    barcode: p.barcode || `INT-${p.productCode}`,
+                    barcodeType: "CODE128",
+                    packaging: "",
+                    price: p.salePrice,
+                    mrp: p.mrp,
+                  };
+                });
+                setPrintLabelsList(labels);
+              } catch (err) {
+                toast.error(getErrorMessage(err));
+              }
+            },
+          },
+          {
             key: "delete",
             label: "Delete",
             danger: true,
@@ -1480,6 +1525,12 @@ function ProductsList() {
           setNewBarcode(String(barcode));
           setShowProductModal(true);
         }}
+      />
+
+      <LabelPrintDialog
+        open={Boolean(printLabelsList)}
+        labels={printLabelsList || []}
+        onClose={() => setPrintLabelsList(null)}
       />
     </div>
   );

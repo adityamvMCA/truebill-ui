@@ -1,9 +1,10 @@
+import { QRCodeSVG } from "qrcode.react";
 import { COMPANY, LABELS as L } from "./templates.config";
 import { CUSTOMER_RECEIPT_TEMPLATES } from "./customerReceipt.templates";
 import { SUPPLIER_PAYMENT_TEMPLATES } from "./supplierPayment.templates";
 import { ACCOUNTING_NOTE_TEMPLATES } from "./accountingNote.templates";
 import { EXPENSE_TEMPLATES } from "./expense.templates";
-import { rs, fmtDate, amountInWords, addrText, resolveTemplate } from "./utils";
+import { rs, fmtDate, amountInWords, addrText, resolveTemplate, upiLink } from "./utils";
 import { Header, docVars, useDocStyles } from "./shared";
 import { useDesignStyles } from "./designs";
 import { getTenantCompany } from "./tenantCompany";
@@ -223,7 +224,53 @@ function VoucherTotals({ invoice, meta, totalPaise, design = false }) {
   );
 }
 
+function ReceiptPaymentBlock({ cfg, co, invoice, totalPaise, ctx, designer = false, qrSize = 70 }) {
+  if (ctx?.docKind !== "customerReceipt") return null;
+  const s = cfg.show || {};
+  const b = co.bank || {};
+  const hasBankInfo = Boolean(s.bank && (b.accountNo || b.name || (s.upi && co.upi)));
+  const qrUri = s.qr && co.upi && totalPaise > 0
+    ? upiLink(co, invoice, { total: totalPaise, paid: totalPaise, due: totalPaise }, {
+        docLabel: "Receipt",
+        docNumber: ctx.docNo,
+        amountPaise: totalPaise,
+      })
+    : "";
+  if (!hasBankInfo && !qrUri) return null;
+
+  return (
+    <div style={{ display: "flex", gap: 12, alignItems: "flex-start", justifyContent: "space-between", flexWrap: "wrap", marginTop: 6 }}>
+      {hasBankInfo && (
+        <div className={designer ? "xd-bank" : "sm"}>
+          {designer ? <h5>{L.bank}</h5> : <div className="muted">{L.bank}</div>}
+          {(b.name || b.branch) && <div>{b.name} {b.branch ? `- ${b.branch}` : ""}</div>}
+          {b.accountNo && <div>A/c: {b.accountNo}</div>}
+          {b.ifsc && <div>IFSC: {b.ifsc}</div>}
+          {s.upi && co.upi && <div>{L.upi}: {co.upi}</div>}
+        </div>
+      )}
+      {qrUri && (
+        <div className={designer ? "xd-qr" : "sm c"}>
+          <QRCodeSVG value={qrUri} size={qrSize} />
+          <div className={designer ? undefined : "muted"}>{L.scanToPay}</div>
+          <div><b>₹ {rs(totalPaise)}</b></div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function renderThermalVoucher({ cfg, co, invoice, meta, allocations, lines, totalPaise, ctx }) {
+  const s = cfg.show || {};
+  const b = co.bank || {};
+  const receiptQr =
+    ctx.docKind === "customerReceipt" && s.qr && co.upi && totalPaise > 0
+      ? upiLink(co, invoice, { total: totalPaise, paid: totalPaise, due: totalPaise }, {
+          docLabel: "Receipt",
+          docNumber: ctx.docNo,
+          amountPaise: totalPaise,
+        })
+      : "";
   return (
     <div className="doc" data-layout="thermal" data-paper={cfg.paper || "T80"} style={docVars(cfg)}>
       <div className="th-c">
@@ -269,6 +316,20 @@ function renderThermalVoucher({ cfg, co, invoice, meta, allocations, lines, tota
       </div>
       {totalPaise > 0 && <div className="sm">{amountInWords(totalPaise)}</div>}
       {(invoice.narration || invoice.notes) && <div className="sm muted">{invoice.narration || invoice.notes}</div>}
+      {ctx.docKind === "customerReceipt" && s.bank && (b.accountNo || b.name) && (
+        <div className="th-c sm" style={{ marginTop: 4, fontSize: "0.82em" }}>
+          {b.name && <div><b>{b.name}</b> {b.branch ? `- ${b.branch}` : ""}</div>}
+          {b.accountNo && <div>A/c: {b.accountNo}</div>}
+          {b.ifsc && <div>IFSC: {b.ifsc}</div>}
+        </div>
+      )}
+      {receiptQr && (
+        <div className="th-c" style={{ marginTop: 4 }}>
+          <QRCodeSVG value={receiptQr} size={cfg.paper === "T58" ? 76 : 92} />
+          <div className="sm">{L.scanToPay}</div>
+          <div className="sm"><b>₹ {rs(totalPaise)}</b></div>
+        </div>
+      )}
       <div className="th-hr" />
       <div className="th-c sm muted">Thank you!</div>
     </div>
@@ -318,7 +379,10 @@ function renderDesignerVoucher({ cfg, co, invoice, meta, allocations, lines, tot
         </div>
 
         <div className="cd-box cd-foot">
-          <div className="sm muted">{invoice.narration || invoice.notes || `Authorised by ${co.name}`}</div>
+          <div>
+            <div className="sm muted">{invoice.narration || invoice.notes || `Authorised by ${co.name}`}</div>
+            <ReceiptPaymentBlock cfg={cfg} co={co} invoice={invoice} totalPaise={totalPaise} ctx={ctx} designer qrSize={68} />
+          </div>
           <div className="r"><b>{L.forCompany} {co.name}</b><div className="sm muted">{L.signatory}</div></div>
         </div>
       </div>
@@ -350,7 +414,10 @@ function renderDesignerVoucher({ cfg, co, invoice, meta, allocations, lines, tot
           </div>
           <div className="xd-grow"><VoucherTable docKind={ctx.docKind} allocations={allocations} lines={lines} totalPaise={totalPaise} designTable /></div>
           <div className="au-bottom">
-            <div>{totalPaise > 0 && <div className="sm"><h5>{L.inWords}</h5><b>{amountInWords(totalPaise)}</b></div>}</div>
+            <div>
+              {totalPaise > 0 && <div className="sm"><h5>{L.inWords}</h5><b>{amountInWords(totalPaise)}</b></div>}
+              <ReceiptPaymentBlock cfg={cfg} co={co} invoice={invoice} totalPaise={totalPaise} ctx={ctx} designer qrSize={70} />
+            </div>
             <div><VoucherTotals invoice={invoice} meta={meta} totalPaise={totalPaise} design /></div>
           </div>
           <div className="xd-sign"><div><small>{meta.signLeft}</small></div><div><b>{L.forCompany} {co.name}</b><small>{L.signatory}</small></div></div>
@@ -374,7 +441,10 @@ function renderDesignerVoucher({ cfg, co, invoice, meta, allocations, lines, tot
           </div>
           <div className="xd-grow"><VoucherTable docKind={ctx.docKind} allocations={allocations} lines={lines} totalPaise={totalPaise} designTable /></div>
           <div className="ex-bottom">
-            <div>{totalPaise > 0 && <div className="sm"><h5>{L.inWords}</h5><b>{amountInWords(totalPaise)}</b></div>}</div>
+            <div>
+              {totalPaise > 0 && <div className="sm"><h5>{L.inWords}</h5><b>{amountInWords(totalPaise)}</b></div>}
+              <ReceiptPaymentBlock cfg={cfg} co={co} invoice={invoice} totalPaise={totalPaise} ctx={ctx} designer qrSize={70} />
+            </div>
             <div className="ex-tot"><VoucherTotals invoice={invoice} meta={meta} totalPaise={totalPaise} design /></div>
           </div>
           <div className="xd-sign"><div><small>{meta.signLeft}</small></div><div><b>{L.forCompany} {co.name}</b><small>{L.signatory}</small></div></div>
@@ -399,7 +469,10 @@ function renderDesignerVoucher({ cfg, co, invoice, meta, allocations, lines, tot
         </div>
         <div className="xd-grow"><VoucherTable docKind={ctx.docKind} allocations={allocations} lines={lines} totalPaise={totalPaise} designTable /></div>
         <div className="ed-foot">
-          <div>{totalPaise > 0 && <div className="sm"><h5>{L.inWords}</h5><b>{amountInWords(totalPaise)}</b></div>}</div>
+          <div>
+            {totalPaise > 0 && <div className="sm"><h5>{L.inWords}</h5><b>{amountInWords(totalPaise)}</b></div>}
+            <ReceiptPaymentBlock cfg={cfg} co={co} invoice={invoice} totalPaise={totalPaise} ctx={ctx} designer qrSize={68} />
+          </div>
           <div><VoucherTotals invoice={invoice} meta={meta} totalPaise={totalPaise} design /><div className="ed-total"><span>{meta.totalLabel}</span><b>₹ {rs(totalPaise)}</b></div></div>
         </div>
         <div className="xd-sign"><div><small>{meta.signLeft}</small></div><div><b>{L.forCompany} {co.name}</b><small>{L.signatory}</small></div></div>
@@ -427,7 +500,10 @@ function renderDesignerVoucher({ cfg, co, invoice, meta, allocations, lines, tot
         </div>
         <div className="xd-grow"><VoucherTable docKind={ctx.docKind} allocations={allocations} lines={lines} totalPaise={totalPaise} designTable /></div>
         <div className="pr-bottom">
-          <div>{totalPaise > 0 && <div className="sm"><h5>{L.inWords}</h5><b>{amountInWords(totalPaise)}</b></div>}</div>
+          <div>
+            {totalPaise > 0 && <div className="sm"><h5>{L.inWords}</h5><b>{amountInWords(totalPaise)}</b></div>}
+            <ReceiptPaymentBlock cfg={cfg} co={co} invoice={invoice} totalPaise={totalPaise} ctx={ctx} designer qrSize={70} />
+          </div>
           <div className="pr-tot"><VoucherTotals invoice={invoice} meta={meta} totalPaise={totalPaise} design /></div>
         </div>
         <div className="xd-sign"><div><small>{meta.signLeft}</small></div><div><b>{L.forCompany} {co.name}</b><small>{L.signatory}</small></div></div>
@@ -450,7 +526,12 @@ export default function FinancialVoucherTemplate({
   const presets = PRESETS_BY_KIND[docKind] || CUSTOMER_RECEIPT_TEMPLATES;
   const cfg = resolveTemplate(presets, templateId, template);
   const tenant = getTenantCompany();
-  const co = { ...COMPANY, ...tenant, ...company };
+  const co = {
+    ...COMPANY,
+    ...tenant,
+    ...company,
+    bank: { ...COMPANY.bank, ...tenant.bank, ...company?.bank },
+  };
   const totalPaise = meta.getTotalPaise(invoice);
   const allocations = Array.isArray(invoice.allocations) ? invoice.allocations : [];
   const lines = Array.isArray(invoice.lines) ? invoice.lines : [];
@@ -550,6 +631,7 @@ export default function FinancialVoucherTemplate({
               <b>{L.notes}:</b> <span className="pre">{invoice.narration || invoice.notes}</span>
             </div>
           )}
+          <ReceiptPaymentBlock cfg={cfg} co={co} invoice={invoice} totalPaise={totalPaise} ctx={ctx} qrSize={cfg.paper === "A5" ? 64 : 74} />
         </div>
 
         <div className="box">

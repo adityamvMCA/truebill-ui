@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { UserPlus } from "lucide-react";
+import { MapPin, User, UserPlus } from "lucide-react";
 import toast from "react-hot-toast";
 
 import api from "../../../services/api";
@@ -110,96 +110,143 @@ export default function QuickCustomerModal({ isOpen, onClose, onSave }) {
       title="Quick Add Customer"
       subtitle="Create a customer and select it immediately."
       icon={<UserPlus size={18} />}
-      width="640px"
+      width="680px"
+      className="quick-create-modal"
       footer={
         <>
-          <Button variant="secondary" disabled={saving} onClick={onClose}>
-            Cancel
-          </Button>
-          <Button variant="primary" loading={saving} onClick={handleSubmit}>
-            Save Customer
-          </Button>
+          <span className="quick-modal-footer-hint">
+            Selected automatically once saved
+          </span>
+          <div className="box-modal-footer-actions">
+            <Button variant="secondary" disabled={saving} onClick={onClose}>
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              form="quick-customer-form"
+              variant="primary"
+              loading={saving}
+            >
+              Save Customer
+            </Button>
+          </div>
         </>
       }
     >
-      <div className="quick-customer-grid">
-        <Input
-          label="Customer Name"
-          name="quickCustomerName"
-          value={form.customerName}
-          placeholder="e.g. Shree Enterprises"
-          onChange={(e) => update("customerName", e.target.value)}
-          required
-        />
+      <form
+        id="quick-customer-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          handleSubmit();
+        }}
+      >
+        <div className="box-modal-section">
+          <div className="box-modal-section-header">
+            <div className="box-modal-section-icon">
+              <User size={16} />
+            </div>
+            <div className="box-modal-section-header-content">
+              <h3>Customer Details</h3>
+              <p>Basic identity and contact details</p>
+            </div>
+          </div>
 
-        <Select
-          label="Customer Type"
-          name="quickCustomerType"
-          value={form.customerType}
-          options={CUSTOMER_TYPES}
-          onChange={(e) => update("customerType", e.target.value)}
-        />
+          <div className="quick-customer-grid">
+            <Input
+              label="Customer Name"
+              name="quickCustomerName"
+              value={form.customerName}
+              placeholder="e.g. Shree Enterprises"
+              onChange={(e) => update("customerName", e.target.value)}
+              required
+            />
 
-        <Input
-          label="Phone Number"
-          name="quickCustomerPhone"
-          value={form.phone}
-          placeholder="10-digit mobile number"
-          onChange={(e) => update("phone", e.target.value)}
-        />
+            <Select
+              label="Customer Type"
+              name="quickCustomerType"
+              value={form.customerType}
+              options={CUSTOMER_TYPES}
+              onChange={(e) => update("customerType", e.target.value)}
+            />
 
-        <Input
-          label="Email"
-          name="quickCustomerEmail"
-          type="email"
-          value={form.email}
-          placeholder="billing@company.com"
-          onChange={(e) => update("email", e.target.value)}
-        />
+            <Input
+              label="Phone Number"
+              name="quickCustomerPhone"
+              type="tel"
+              inputMode="numeric"
+              value={form.phone}
+              placeholder="10-digit mobile number"
+              onChange={(e) => update("phone", e.target.value)}
+            />
 
-        <Input
-          label="GSTIN"
-          name="quickCustomerGst"
-          value={form.gstNo}
-          maxLength={15}
-          placeholder="15-character GSTIN (optional)"
-          onChange={(e) => update("gstNo", e.target.value.toUpperCase())}
-        />
-
-        <Select
-          label="Payment Terms"
-          name="quickCustomerTerms"
-          value={form.paymentTerms}
-          options={PAYMENT_TERMS}
-          onChange={(e) => update("paymentTerms", e.target.value)}
-        />
-
-        <Input
-          label="City"
-          name="quickCustomerCity"
-          value={form.city}
-          placeholder="e.g. Bengaluru"
-          onChange={(e) => update("city", e.target.value)}
-        />
-
-        <Input
-          label="State"
-          name="quickCustomerState"
-          value={form.state}
-          placeholder="e.g. Karnataka"
-          onChange={(e) => update("state", e.target.value)}
-        />
-
-        <div className="quick-customer-full">
-          <Input
-            label="Billing Address"
-            name="quickCustomerAddress"
-            value={form.billingAddress}
-            placeholder="Street, area, landmark (optional)"
-            onChange={(e) => update("billingAddress", e.target.value)}
-          />
+            <Input
+              label="Email"
+              name="quickCustomerEmail"
+              type="email"
+              value={form.email}
+              placeholder="billing@company.com"
+              onChange={(e) => update("email", e.target.value)}
+            />
+          </div>
         </div>
-      </div>
+
+        <div className="box-modal-section">
+          <div className="box-modal-section-header">
+            <div className="box-modal-section-icon">
+              <MapPin size={16} />
+            </div>
+            <div className="box-modal-section-header-content">
+              <h3>GST, Terms & Billing Address</h3>
+              <p>Optional tax registration and address info</p>
+            </div>
+          </div>
+
+          <div className="quick-customer-grid">
+            <Input
+              label="GSTIN"
+              name="quickCustomerGst"
+              value={form.gstNo}
+              maxLength={15}
+              placeholder="15-character GSTIN (optional)"
+              onChange={(e) => update("gstNo", e.target.value.toUpperCase())}
+            />
+
+            <Select
+              label="Payment Terms"
+              name="quickCustomerTerms"
+              value={form.paymentTerms}
+              options={PAYMENT_TERMS}
+              onChange={(e) => update("paymentTerms", e.target.value)}
+            />
+
+            <Input
+              label="City"
+              name="quickCustomerCity"
+              value={form.city}
+              placeholder="e.g. Bengaluru"
+              onChange={(e) => update("city", e.target.value)}
+            />
+
+            <Input
+              label="State"
+              name="quickCustomerState"
+              value={form.state}
+              placeholder="e.g. Karnataka"
+              onChange={(e) => update("state", e.target.value)}
+            />
+
+            <div className="quick-customer-full">
+              <Input
+                label="Billing Address"
+                name="quickCustomerAddress"
+                value={form.billingAddress}
+                placeholder="Street, area, landmark (optional)"
+                onChange={(e) => update("billingAddress", e.target.value)}
+              />
+            </div>
+          </div>
+        </div>
+      </form>
     </BoxModal>
   );
 }

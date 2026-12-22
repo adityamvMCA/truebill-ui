@@ -41,7 +41,13 @@ function useAuth() {
               "tenant",
               JSON.stringify(result.tenant)
             );
+          } else if (result.user.tenant) {
+            localStorage.setItem(
+              "tenant",
+              JSON.stringify(result.user.tenant)
+            );
           }
+          window.dispatchEvent(new Event("userChanged"));
         }
       } catch (error) {
         console.error("Auth check failed:", error);

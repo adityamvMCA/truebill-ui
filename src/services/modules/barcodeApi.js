@@ -15,6 +15,9 @@ const barcodeApi = {
   byProduct: (productId) =>
     apiClient.get(`/barcodes/product/${encodeURIComponent(productId)}`),
 
+  labels: (productIds) =>
+    apiClient.post("/barcodes/labels", { productIds }),
+
   deactivate: (id) =>
     apiClient.patch(`/barcodes/${encodeURIComponent(id)}/deactivate`),
 

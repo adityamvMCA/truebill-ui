@@ -678,16 +678,27 @@
   }
 
   .box-modal-footer {
-    padding: 9px 12px;
+    padding: 10px 12px;
+  }
+
+  .box-modal .form-input,
+  .box-modal .form-select,
+  .box-modal .form-textarea {
+    font-size: 16px;
+  }
+
+  .box-modal .form-input,
+  .box-modal .form-select {
+    min-height: 42px;
   }
 }
 
 
 @media (max-width: 480px) {
   .box-modal-footer {
-    flex-direction: column-reverse;
-
-    align-items: stretch;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
   }
 
   .box-modal-footer-actions {
@@ -696,5 +707,6 @@
 
   .box-modal-footer-actions > * {
     flex: 1;
+    min-height: 42px;
   }
 }

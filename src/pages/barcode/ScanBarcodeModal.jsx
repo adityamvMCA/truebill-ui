@@ -1,5 +1,5 @@
-import { useRef, useState } from "react";
-import { Flashlight, SwitchCamera, X } from "lucide-react";
+import { useEffect, useState } from "react";
+import { CheckCircle2, Flashlight, Layers, RefreshCw, SwitchCamera, X } from "lucide-react";
 import useBarcodeEngine from "./useBarcodeEngine";
 import useCameraScanner from "./useCameraScanner";
 import useKeyboardWedge from "./useKeyboardWedge";
@@ -7,16 +7,12 @@ import { feedbackOk, feedbackUnknown } from "./feedback";
 import "./barcode.css";
 
 /**
- * Full-screen barcode scan modal.
+ * Full-screen barcode scan modal (Vyapar / myBillBook style).
  *
- * Native (Capacitor Android/iOS):
- *   - ML Kit renders camera natively behind the webview.
- *   - body gets `barcode-scanner-active` class → CSS makes everything transparent
- *     so the native camera feed is visible through it.
- *   - Only the scan frame / laser / controls are shown over it.
- *
- * Web browser:
- *   - <video> element fills the viewport, BarcodeDetector (or Html5Qrcode fallback) decodes frames.
+ * Supports:
+ * - Native ML Kit (Capacitor Android/iOS) & Web BarcodeDetector / Html5Qrcode
+ * - Single-scan mode (auto-closes on hit) & Continuous multi-scan mode (auto-adds & keeps scanning)
+ * - USB / Bluetooth keyboard wedge & manual entry (including qty*barcode like "3*890123...")
  */
 export default function ScanBarcodeModal({
   open,
@@ -24,15 +20,41 @@ export default function ScanBarcodeModal({
   onFound,
   onUnknown,
   title = "Scan Barcode",
+  allowContinuous = false,
+  defaultContinuous = false,
 }) {
   const [manual, setManual] = useState("");
+  const [continuousMode, setContinuousMode] = useState(Boolean(defaultContinuous));
+  const [scanCount, setScanCount] = useState(0);
+  const [lastBanner, setLastBanner] = useState(null);
+
+  useEffect(() => {
+    if (!open) {
+      setManual("");
+      setScanCount(0);
+      setLastBanner(null);
+    } else {
+      setContinuousMode(Boolean(allowContinuous && defaultContinuous));
+    }
+  }, [open, allowContinuous, defaultContinuous]);
 
   const engine = useBarcodeEngine({
     enabled: open,
+    dedupeMs: continuousMode ? 1200 : 1500,
     onFound: (f) => {
       feedbackOk();
-      onClose?.();
-      onFound?.(f);
+      if (allowContinuous && continuousMode) {
+        setScanCount((c) => c + 1);
+        setLastBanner({
+          name: f.product?.name || f.barcode,
+          qty: Number(f.quantity) || 1,
+          unit: f.product?.unit || "",
+        });
+        onFound?.({ ...f, continuous: true });
+      } else {
+        onClose?.();
+        onFound?.({ ...f, continuous: false });
+      }
     },
     onUnknown: (u) => {
       feedbackUnknown();
@@ -66,15 +88,34 @@ export default function ScanBarcodeModal({
     >
       {/* ── Top bar ──────────────────────────────────────────────────────── */}
       <div className="bcx-scan-topbar bcx-ui">
-        <span className="bcx-scan-title">{title}</span>
-        <button
-          type="button"
-          className="bcx-scan-close bcx-icon-btn"
-          aria-label="Close"
-          onClick={onClose}
-        >
-          <X size={20} />
-        </button>
+        <div className="bcx-scan-title-group">
+          <span className="bcx-scan-title">{title}</span>
+          {allowContinuous && scanCount > 0 && (
+            <span className="mbb-scan-counter-pill">{scanCount} scanned</span>
+          )}
+        </div>
+
+        <div className="bcx-scan-top-actions">
+          {allowContinuous && (
+            <button
+              type="button"
+              className={`mbb-mode-toggle${continuousMode ? " active" : ""}`}
+              onClick={() => setContinuousMode((v) => !v)}
+              title="Keep camera open to scan multiple items continuously"
+            >
+              <Layers size={14} />
+              <span>{continuousMode ? "Continuous" : "Single Scan"}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            className="bcx-scan-close bcx-icon-btn"
+            aria-label="Close"
+            onClick={onClose}
+          >
+            <X size={20} />
+          </button>
+        </div>
       </div>
 
       {/* ── Viewport ─────────────────────────────────────────────────────── */}
@@ -130,18 +171,46 @@ export default function ScanBarcodeModal({
           <div className="bcx-scan-no-camera bcx-ui">
             <p>
               {denied
-                ? "📷 Camera permission denied. Enable it in Settings and reload."
+                ? "📷 Camera permission denied. Enable camera access in Settings and tap Retry."
                 : camera.error
                 ? `⚠️ ${camera.error}`
                 : "Camera not available. Use Bluetooth/USB scanner or type the code below."}
             </p>
+            <button
+              type="button"
+              className="bcx-btn is-primary"
+              style={{ marginTop: 12 }}
+              onClick={camera.retryCamera}
+            >
+              <RefreshCw size={15} /> Retry Camera
+            </button>
+          </div>
+        )}
+
+        {/* Continuous scan live added banner */}
+        {lastBanner && (
+          <div className="mbb-scan-live-banner" role="status">
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+              <CheckCircle2 size={16} />
+              Added: {lastBanner.name} (+{lastBanner.qty} {lastBanner.unit})
+            </span>
+            <button
+              type="button"
+              className="bcx-btn"
+              style={{ minHeight: 28, padding: "2px 10px", fontSize: 12, background: "#fff", color: "#15803d" }}
+              onClick={onClose}
+            >
+              Done
+            </button>
           </div>
         )}
 
         {/* Hint text at bottom of viewport */}
-        {!noCamera && (
+        {!noCamera && !lastBanner && (
           <p className="bcx-scan-hint-overlay">
-            Point camera at a barcode
+            {continuousMode
+              ? "Continuous mode: scan items one by one — tap Done when finished"
+              : "Point camera at a barcode (1D / QR)"}
           </p>
         )}
       </div>
@@ -163,7 +232,7 @@ export default function ScanBarcodeModal({
             data-wedge="1"
             value={manual}
             onChange={(e) => setManual(e.target.value)}
-            placeholder="Or type / paste barcode here"
+            placeholder="Type barcode or qty*barcode (e.g. 2*890123...)"
             inputMode="text"
             autoComplete="off"
           />
@@ -172,8 +241,18 @@ export default function ScanBarcodeModal({
             className="bcx-btn is-primary"
             disabled={!manual.trim()}
           >
-            Look up
+            {continuousMode ? "Add" : "Look up"}
           </button>
+          {allowContinuous && scanCount > 0 && (
+            <button
+              type="button"
+              className="bcx-btn"
+              style={{ background: "#16a34a", borderColor: "#16a34a", color: "#fff" }}
+              onClick={onClose}
+            >
+              Done ({scanCount})
+            </button>
+          )}
         </form>
       </div>
 

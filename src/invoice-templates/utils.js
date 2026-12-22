@@ -47,9 +47,52 @@ export function hsnSummary(items) {
   });
 }
 
-export const upiLink = (co, inv, v) =>
-  `upi://pay?pa=${encodeURIComponent(co.upi)}&pn=${encodeURIComponent(co.name)}` +
-  `${v.due > 0 ? `&am=${(v.due / 100).toFixed(2)}` : ''}&cu=INR&tn=${encodeURIComponent('Invoice ' + inv.invoiceNumber)}`;
+export const resolveTenantUpi = (t = {}) =>
+  String(t?.upi || t?.upiId || t?.bank?.upi || t?.bankDetails?.upi || '').trim();
+
+export const resolveUpiAmountPaise = (inv = {}, v = {}, options = {}) => {
+  const explicit = Number(options?.amountPaise);
+  if (Number.isFinite(explicit) && explicit > 0) return Math.round(explicit);
+
+  if (inv?.outstandingAmountPaise !== undefined && inv?.outstandingAmountPaise !== null) {
+    const due = Number(inv.outstandingAmountPaise);
+    if (Number.isFinite(due) && due > 0) return Math.round(due);
+
+    const isNonSettlementDoc = Boolean(inv?.quotationNumber || inv?.orderNumber || inv?.receiptNumber);
+    if (isNonSettlementDoc) {
+      const docTotal = Number(inv?.amountPaise || v?.total || inv?.totalAmountPaise || 0);
+      return Number.isFinite(docTotal) && docTotal > 0 ? Math.round(docTotal) : 0;
+    }
+  }
+
+  const dueFromVm = Number(v?.due || 0);
+  if (Number.isFinite(dueFromVm) && dueFromVm > 0) return Math.round(dueFromVm);
+
+  const receiptPaise = Number(inv?.amountPaise || 0);
+  if (Number.isFinite(receiptPaise) && receiptPaise > 0) return Math.round(receiptPaise);
+
+  const totalPaise = Number(v?.total || inv?.totalAmountPaise || 0);
+  const paidPaise = Number(v?.paid || inv?.paidAmountPaise || 0);
+  const remaining = totalPaise - paidPaise;
+  if (Number.isFinite(remaining) && remaining > 0) return Math.round(remaining);
+
+  return Number.isFinite(totalPaise) && totalPaise > 0 ? Math.round(totalPaise) : 0;
+};
+
+export const upiLink = (co = {}, inv = {}, v = {}, options = {}) => {
+  const pa = String(co?.upi || '').trim();
+  if (!pa) return '';
+  const pn = String(co?.name || 'Business').trim();
+  const amountPaise = resolveUpiAmountPaise(inv, v, options);
+  const docLabel = options?.docLabel || (inv?.quotationNumber ? 'Estimate' : inv?.orderNumber ? 'Order' : inv?.receiptNumber ? 'Receipt' : 'Invoice');
+  const docRef = options?.docNumber || inv?.invoiceNumber || inv?.quotationNumber || inv?.orderNumber || inv?.receiptNumber || inv?.billNumber || '';
+  const tn = [docLabel, docRef].filter(Boolean).join(' ').trim();
+  return (
+    `upi://pay?pa=${encodeURIComponent(pa)}&pn=${encodeURIComponent(pn)}` +
+    `${amountPaise > 0 ? `&am=${(amountPaise / 100).toFixed(2)}` : ''}` +
+    `&cu=INR${tn ? `&tn=${encodeURIComponent(tn)}` : ''}`
+  );
+};
 
 export function resolveTemplate(list, id, override = {}) {
   const base = list.find((t) => t.id === id) || list[0];

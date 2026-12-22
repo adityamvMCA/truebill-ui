@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -9,13 +10,17 @@ import { useNavigate } from "react-router-dom";
 
 import {
   ArrowLeft,
+  Barcode,
   ChevronDown,
   FileText,
   Plus,
   Save,
+  ScanBarcode,
+  Smartphone,
   StickyNote,
   Trash2,
   UserPlus,
+  X,
 } from "lucide-react";
 
 import toast from "react-hot-toast";
@@ -29,6 +34,12 @@ import Textarea from "../../components/common/Form/Textarea";
 import Button from "../../components/common/Form/Button";
 import SupplierRegistration from "../suppliers/SupplierRegistration";
 import ProductModal from "../Products/ProductModal";
+import ScanBarcodeModal from "../barcode/ScanBarcodeModal";
+import ScanSessionPanel from "../barcode/ScanSessionPanel";
+import useBarcodeEngine from "../barcode/useBarcodeEngine";
+import useKeyboardWedge from "../barcode/useKeyboardWedge";
+import { feedbackOk, feedbackUnknown } from "../barcode/feedback";
+import UnknownBarcodeModal from "../sales/pos/UnknownBarcodeModal";
 
 import EntitySearchPicker from "../../components/common/EntitySearchPicker/EntitySearchPicker";
 import useKeyboardOpen from "../../hooks/useKeyboardOpen";
@@ -374,6 +385,16 @@ function PurchaseBillCreate1() {
     useState(false);
   const [quickProductOpen, setQuickProductOpen] =
     useState(false);
+  const [scanOpen, setScanOpen] = useState(false);
+  const [scanQuery, setScanQuery] = useState("");
+  const [showMobileScan, setShowMobileScan] = useState(false);
+  const [mobileScanKey, setMobileScanKey] = useState(0);
+  const [unknownBarcodeModal, setUnknownBarcodeModal] = useState({
+    open: false,
+    barcode: "",
+    quantity: 1,
+  });
+  const appliedScanQuantitiesRef = useRef(new Map());
 
   const submitLock = useRef(false);
   const sourceLock = useRef(false);
@@ -799,6 +820,125 @@ function PurchaseBillCreate1() {
 
     setErrors([]);
   };
+
+  const handleBarcodeFound = useCallback(
+    (hit = {}) => {
+      const product = hit?.product || hit;
+      if (!product?._id) return;
+      const pId = String(product._id);
+      const qtyToAdd =
+        Number(hit.quantity) ||
+        (Number(hit.multiplier) || 1) * (Number(hit.packaging?.conversionQuantity) || 1);
+
+      setProductCache((previous) => ({
+        ...previous,
+        [pId]: product,
+      }));
+
+      setItems((previous) => {
+        const existingIdx = previous.findIndex((it) => it.productId === pId);
+        if (existingIdx !== -1) {
+          return previous.map((it, idx) =>
+            idx === existingIdx
+              ? { ...it, quantity: String((Number(it.quantity) || 0) + qtyToAdd) }
+              : it,
+          );
+        }
+
+        const hasOnlyEmptyRow = previous.length === 1 && !previous[0].productId;
+        const newRow = {
+          ...newItem(),
+          productId: pId,
+          productName: product.name || "",
+          productCode: product.productCode || "",
+          productType: product.type || "GOODS",
+          unit: product.unit || "NOS",
+          hsnSacCode: product.hsnSacCode || "",
+          quantity: String(qtyToAdd),
+          unitRate: String(product.purchasePrice ?? product.salePrice ?? 0),
+          discountPercent: "0",
+          gstRate: form.taxMode === "NONE" ? 0 : (product.gstRate ?? 0),
+          taxCreditEligible: false,
+        };
+
+        return hasOnlyEmptyRow ? [newRow] : [...previous, newRow];
+      });
+
+      setErrors([]);
+      toast.success(`Scanned: ${product.name} (+${qtyToAdd})`);
+    },
+    [form.taxMode],
+  );
+
+  const quickScanEngine = useBarcodeEngine({
+    enabled: !disabled && !linkedToReceipt,
+    onFound: (hit) => {
+      feedbackOk();
+      handleBarcodeFound(hit);
+    },
+    onUnknown: ({ barcode, multiplier }) => {
+      feedbackUnknown();
+      setUnknownBarcodeModal({
+        open: true,
+        barcode: barcode || "",
+        quantity: Number(multiplier) || 1,
+      });
+    },
+  });
+
+  useKeyboardWedge(
+    (code) => {
+      if (
+        disabled ||
+        linkedToReceipt ||
+        scanOpen ||
+        showMobileScan ||
+        unknownBarcodeModal.open ||
+        quickSupplierOpen ||
+        quickProductOpen
+      ) {
+        return;
+      }
+      const prefix = scanQuery.trim().endsWith("*") ? scanQuery.trim() : "";
+      if (prefix) setScanQuery("");
+      quickScanEngine(`${prefix}${code}`, "wedge");
+    },
+    { enabled: !disabled && !linkedToReceipt },
+  );
+
+  const applyScanLines = useCallback(
+    (lines) => {
+      if (!Array.isArray(lines)) return;
+      lines.forEach((line) => {
+        if (!line?.productId) return;
+        const lineKey = String(line.itemId || line.productId);
+        const totalQty = Math.max(0.001, Number(line.quantity) || 1);
+        const applied = appliedScanQuantitiesRef.current.get(lineKey) || 0;
+        const delta = totalQty - applied;
+        if (delta <= 0) return;
+        appliedScanQuantitiesRef.current.set(lineKey, totalQty);
+        handleBarcodeFound({
+          product: {
+            _id: line.productId,
+            name: line.name || line.barcode,
+            productCode: line.productCode || "",
+            type: line.productType || "GOODS",
+            unit: line.unit || "NOS",
+            purchasePrice: line.purchasePrice ?? line.salePrice ?? 0,
+            gstRate: line.gstRate ?? 0,
+          },
+          quantity: delta,
+        });
+      });
+    },
+    [handleBarcodeFound],
+  );
+
+  const endScanSession = useCallback(() => {
+    appliedScanQuantitiesRef.current.clear();
+    setShowMobileScan(false);
+    setMobileScanKey((k) => k + 1);
+  }, []);
 
   /* ---------------------------------------------------------------- */
   /* Source helpers                                                    */
@@ -1818,6 +1958,51 @@ function PurchaseBillCreate1() {
             </section>
 
             <section className="doc-items">
+              {!disabled && !linkedToReceipt && (
+                <div className="bcx-inline-scanbar">
+                  <div className="bcx-inline-scanform" role="search">
+                    <Barcode size={18} color="#4f46e5" />
+                    <input
+                      type="text"
+                      value={scanQuery}
+                      disabled={disabled || items.length >= 200}
+                      placeholder="Scan barcode, SKU, or qty*barcode (e.g. 2*890123...) & press Enter"
+                      onChange={(e) => setScanQuery(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          const q = scanQuery.trim();
+                          if (q) {
+                            setScanQuery("");
+                            quickScanEngine(q, "manual");
+                          }
+                        }
+                      }}
+                    />
+                  </div>
+                  <div className="bcx-inline-scan-actions">
+                    <button
+                      type="button"
+                      className="bcx-inline-scan-btn is-primary"
+                      disabled={disabled || items.length >= 200}
+                      onClick={() => setScanOpen(true)}
+                    >
+                      <ScanBarcode size={15} />
+                      <span>Camera Scan</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="bcx-inline-scan-btn"
+                      disabled={disabled || items.length >= 200}
+                      onClick={() => setShowMobileScan(true)}
+                    >
+                      <Smartphone size={15} />
+                      <span>Scan from Mobile</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
               <div className="doc-table-wrap">
                 <table className="doc-table">
                   <thead>
@@ -2283,7 +2468,7 @@ function PurchaseBillCreate1() {
           const emptyRow = items.find((item) => !item.productId);
           if (emptyRow) {
             selectProduct(emptyRow.rowId, created._id, created);
-          } else if (items.length < 200) {
+            } else if (items.length < 200) {
             const added = newItem();
             setItems((previous) => [
               ...previous,
@@ -2305,6 +2490,77 @@ function PurchaseBillCreate1() {
           }
         }}
       />
+
+      <ScanBarcodeModal
+        open={scanOpen}
+        allowContinuous
+        defaultContinuous
+        onClose={() => setScanOpen(false)}
+        onFound={(hit) => {
+          if (!hit?.continuous) setScanOpen(false);
+          handleBarcodeFound(hit);
+        }}
+        onUnknown={({ barcode, multiplier }) => {
+          setScanOpen(false);
+          setUnknownBarcodeModal({
+            open: true,
+            barcode: barcode || "",
+            quantity: Number(multiplier) || 1,
+          });
+        }}
+      />
+
+      {showMobileScan && (
+        <div
+          className="pos-mobile-scan-overlay"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) endScanSession();
+          }}
+        >
+          <div className="pos-mobile-scan-panel">
+            <div className="pos-mobile-scan-header">
+              <h3 className="pos-mobile-scan-title">
+                <Smartphone size={18} />
+                Scan from Mobile
+              </h3>
+              <button
+                type="button"
+                className="pos-mobile-scan-close"
+                onClick={endScanSession}
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <p className="pos-mobile-scan-hint">
+              Scan the QR with the mobile app to add items directly to this Purchase Bill.
+            </p>
+            <ScanSessionPanel
+              key={mobileScanKey}
+              documentType="PURCHASE"
+              onItemsChange={applyScanLines}
+              onEnd={endScanSession}
+            />
+          </div>
+        </div>
+      )}
+
+      {unknownBarcodeModal.open && (
+        <UnknownBarcodeModal
+          barcode={unknownBarcodeModal.barcode}
+          quantity={unknownBarcodeModal.quantity}
+          allProducts={Object.values(productCache)}
+          onClose={() =>
+            setUnknownBarcodeModal({ open: false, barcode: "", quantity: 1 })
+          }
+          onResolved={(product, addedQty) => {
+            handleBarcodeFound({
+              product,
+              quantity: addedQty || unknownBarcodeModal.quantity,
+            });
+            setUnknownBarcodeModal({ open: false, barcode: "", quantity: 1 });
+          }}
+        />
+      )}
     </div>
   );
 }
