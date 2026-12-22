@@ -200,6 +200,12 @@ export default function InvoiceTemplate({ invoice, templateId, template, company
           <tbody>
             {v.rows.map(([k, val]) => <tr key={k}><td>{k}</td><td className="r">{rs(val)}</td></tr>)}
             <tr className="grand"><td>{L.total}</td><td className="r">₹ {rs(v.total)}</td></tr>
+            {invoice.currency && invoice.currency !== "INR" && (
+              <tr>
+                <td>{invoice.currency} Eqv (@ ₹{invoice.exchangeRate || 1})</td>
+                <td className="r">{invoice.currency} {Number(invoice.foreignTotalAmount ?? ((v.total / 100) / (invoice.exchangeRate || 1))).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+              </tr>
+            )}
             <tr><td>{L.paid}</td><td className="r">{rs(v.paid)}</td></tr>
             <tr className="due"><td>{L.balance}</td><td className="r">{rs(v.due)}</td></tr>
           </tbody>

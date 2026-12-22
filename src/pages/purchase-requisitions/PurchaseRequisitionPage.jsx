@@ -30,6 +30,7 @@ import { PrintDocument } from "../../invoice-templates/TemplateManager";
 import ShareInvoiceButton from "../../components/common/ShareInvoice/ShareInvoiceButton";
 // Adjust this path to where your ConfirmModal lives
 import ConfirmModal from "../../components/common/ConfirmModal/ConfirmModal";
+import ProductModal from "../Products/ProductModal";
 
 import {
   PRIORITIES,
@@ -146,6 +147,7 @@ function PurchaseRequisitionPage({ mode = "create" }) {
   const [actionReason, setActionReason] = useState("");
   const [actionLoading, setActionLoading] = useState(false);
   const [leaveOpen, setLeaveOpen] = useState(false);
+  const [quickProductOpen, setQuickProductOpen] = useState(false);
 
   const submitLock = useRef(false);
   const actionLock = useRef(false);
@@ -899,10 +901,11 @@ function PurchaseRequisitionPage({ mode = "create" }) {
               </div>
 
               {!isView && (
-                <div className="doc-add-item-row">
+                <div className="doc-add-item-row" style={{ display: "flex", gap: 8, alignItems: "stretch" }}>
                   <button
                     type="button"
                     className="doc-dashed-line"
+                    style={{ flex: 1 }}
                     disabled={items.length >= 200}
                     onClick={() => {
                       setItems((previous) => [...previous, newItem()]);
@@ -912,6 +915,16 @@ function PurchaseRequisitionPage({ mode = "create" }) {
                   >
                     <Plus size={16} />
                     Add Item
+                  </button>
+                  <button
+                    type="button"
+                    className="quick-add-inline-btn"
+                    style={{ padding: "0 14px" }}
+                    disabled={disabled || items.length >= 200}
+                    onClick={() => setQuickProductOpen(true)}
+                  >
+                    <Plus size={14} />
+                    <span>New Product</span>
                   </button>
                 </div>
               )}
@@ -1065,6 +1078,46 @@ function PurchaseRequisitionPage({ mode = "create" }) {
         cancelText="Stay Here"
         onConfirm={confirmLeave}
         onCancel={() => setLeaveOpen(false)}
+      />
+
+      <ProductModal
+        isOpen={quickProductOpen}
+        onClose={() => setQuickProductOpen(false)}
+        onSave={(created) => {
+          setProducts((prev) => [created, ...prev]);
+          const emptyRow = items.find((it) => !it.productId);
+          if (emptyRow) {
+            setItems((prev) =>
+              prev.map((it) =>
+                it.rowId === emptyRow.rowId
+                  ? {
+                      ...it,
+                      productId: created._id,
+                      productCode: created.productCode || "",
+                      productName: created.name || "",
+                      productType: created.type || "",
+                      unit: created.unit || "",
+                    }
+                  : it,
+              ),
+            );
+            setDirty(true);
+          } else if (items.length < 200) {
+            const added = newItem();
+            setItems((prev) => [
+              ...prev,
+              {
+                ...added,
+                productId: created._id,
+                productCode: created.productCode || "",
+                productName: created.name || "",
+                productType: created.type || "",
+                unit: created.unit || "",
+              },
+            ]);
+            setDirty(true);
+          }
+        }}
       />
     </div>
   );

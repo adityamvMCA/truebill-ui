@@ -1373,6 +1373,13 @@ function CustomersList() {
         render: renderOptionalText,
       },
       {
+        key: "loyaltyPoints",
+        label: "Loyalty Points",
+        sortable: true,
+        visible: true,
+        render: (val) => `${Number(val || 0)} pts`,
+      },
+      {
         key: "notes",
         label: "Notes",
         visible: false,

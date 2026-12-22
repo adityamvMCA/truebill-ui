@@ -198,6 +198,7 @@ export default function QuickBill() {
   const [warehouses, setWarehouses] = useState([]);
   const [warehouseId, setWarehouseId] = useState("");
   const [billDiscountPercent, setBillDiscountPercent] = useState("");
+  const [redeemPoints, setRedeemPoints] = useState("");
   const [showShiftModal, setShowShiftModal] = useState(false);
 
   // Held bills
@@ -720,6 +721,7 @@ export default function QuickBill() {
     setCashTendered("");
     setReferenceNumber("");
     setBillDiscountPercent("");
+    setRedeemPoints("");
     setSplitPayments([
       { paymentMode: "CASH", receiptLedgerId: "", amount: "", referenceNumber: "" },
       { paymentMode: "UPI", receiptLedgerId: "", amount: "", referenceNumber: "" },
@@ -803,6 +805,7 @@ export default function QuickBill() {
       paymentTerms: "Due on Receipt",
       taxMode,
       updateStock,
+      ...(Number(redeemPoints) > 0 ? { redeemLoyaltyPoints: Math.floor(Number(redeemPoints)) } : {}),
       ...(warehouseId ? { warehouseId } : {}),
       paymentMode,
       ...(paymentMode === "SPLIT"
@@ -1300,6 +1303,7 @@ export default function QuickBill() {
                     <span className="qb-match-badge found">
                       <CheckCircle2 size={12} />
                       Matched: {matchedCustomer.customerName} ({matchedCustomer.customerCode})
+                      {Number(matchedCustomer.loyaltyPoints || 0) > 0 ? ` · ⭐ ${matchedCustomer.loyaltyPoints} pts` : ""}
                     </span>
                   ) : normalizeDigits(walkInPhone).length >= 7 ? (
                     <span className="qb-match-badge new">
@@ -1628,6 +1632,23 @@ export default function QuickBill() {
                 <span>GST</span>
                 <span>+{fmtCurrency(totals.totalTax)}</span>
               </div>
+              {Number((customerMode === "SAVED" ? selectedSavedCustomer?.loyaltyPoints : matchedCustomer?.loyaltyPoints) || 0) > 0 && (
+                <div className="pos-summary-row">
+                  <span>
+                    Redeem Loyalty ({customerMode === "SAVED" ? selectedSavedCustomer?.loyaltyPoints : matchedCustomer?.loyaltyPoints} pts)
+                  </span>
+                  <input
+                    type="number"
+                    min="0"
+                    max={customerMode === "SAVED" ? selectedSavedCustomer?.loyaltyPoints : matchedCustomer?.loyaltyPoints}
+                    step="1"
+                    placeholder="0 pts"
+                    style={{ width: 84, height: 26, padding: "0 6px", border: "1px solid #cbd5e1", borderRadius: 6, fontSize: "0.78rem", textAlign: "right" }}
+                    value={redeemPoints}
+                    onChange={(e) => setRedeemPoints(e.target.value)}
+                  />
+                </div>
+              )}
               <div className="pos-summary-row grand-total">
                 <span>Bill Total</span>
                 <span className="pos-grand-amount">

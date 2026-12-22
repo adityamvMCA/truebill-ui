@@ -71,7 +71,8 @@ function Login() {
 
     toast.success("Login successful!");
 
-    registerFcmToken().catch((error) => {
+    window.dispatchEvent(new Event("authLogin"));
+    registerFcmToken({ force: true }).catch((error) => {
       console.error("FCM registration failed:", error);
     });
 

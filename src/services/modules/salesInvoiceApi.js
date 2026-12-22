@@ -127,6 +127,10 @@ const salesInvoiceApi = {
     return apiClient.post(`${getInvoicePath(invoiceNumber)}/e-invoice/record`, payload);
   },
 
+  generateEInvoiceGsp(invoiceNumber) {
+    return apiClient.post(`${getInvoicePath(invoiceNumber)}/e-invoice/generate-gsp`);
+  },
+
   cancelEInvoice(invoiceNumber, payload) {
     return apiClient.post(`${getInvoicePath(invoiceNumber)}/e-invoice/cancel`, payload);
   },
@@ -232,6 +236,13 @@ const salesInvoiceApi = {
   recordEwayBill(invoiceNumber, payload) {
     return apiClient.post(
       `${getInvoicePath(invoiceNumber)}/eway-bill/record`,
+      payload,
+    );
+  },
+
+  generateEwayBillGsp(invoiceNumber, payload) {
+    return apiClient.post(
+      `${getInvoicePath(invoiceNumber)}/eway-bill/generate-gsp`,
       payload,
     );
   },

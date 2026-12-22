@@ -29,6 +29,8 @@ export const paymentReminderApi = {
   saveConfig: (data) => apiClient.put("/payment-reminders/config", data),
   sendOne: (invoiceId, data) => apiClient.post(`/payment-reminders/send/${invoiceId}`, data),
   runOverdue: (data = {}) => apiClient.post("/payment-reminders/run-overdue", data),
+  createPaymentLink: (invoiceId) => apiClient.post(`/payment-reminders/payment-link/${invoiceId}`),
+  syncPaymentLink: (invoiceId) => apiClient.post(`/payment-reminders/payment-link/${invoiceId}/sync`),
 };
 
 export const fixedAssetApi = {
@@ -44,4 +46,10 @@ export const yearClosingApi = {
   downloadTallyXml: (params = {}) =>
     apiClient.get("/year-closing/tally-xml", { params, responseType: "blob" }),
   caPack: (params = {}) => apiClient.get("/year-closing/ca-pack", { params }),
+};
+
+export const developerWhatsAppApi = {
+  listTenants: () => apiClient.get("/developer/whatsapp/tenants"),
+  updateTenantDefault: (tenantId, data) =>
+    apiClient.put(`/developer/whatsapp/tenants/${encodeURIComponent(tenantId)}`, data),
 };

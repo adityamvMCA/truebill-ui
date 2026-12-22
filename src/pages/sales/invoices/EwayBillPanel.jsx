@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { Download, FileText, MapPin, Send, Truck } from "lucide-react";
+import { Download, FileText, MapPin, Send, Truck, Zap } from "lucide-react";
 
 import toast from "react-hot-toast";
 
@@ -417,6 +417,27 @@ export default function EwayBillPanel({ invoice, disabled, onUpdated }) {
   };
 
   /* ------------------ DOWNLOAD PORTAL JSON ------------------ */
+
+  const generateGsp = () => {
+    const problems = validateDetails(details);
+    if (problems.length) return fail(problems);
+
+    return runBusy("gsp", async () => {
+      const saved = await persistDetails(invoice);
+      if (!alive.current) return;
+      onUpdated(saved);
+
+      const updated = readInvoice(
+        await salesInvoiceApi.generateEwayBillGsp(invoice.invoiceNumber, {
+          version: saved.__v,
+        }),
+      );
+      if (!alive.current) return;
+      onUpdated(updated);
+      setAction("");
+      toast.success("E-Way Bill generated via GSP!");
+    });
+  };
 
   const downloadJson = () => {
     const problems = validateDetails(details);
@@ -1008,6 +1029,17 @@ export default function EwayBillPanel({ invoice, disabled, onUpdated }) {
           <>
             <Button
               type="button"
+              variant="primary"
+              icon={Zap}
+              disabled={locked}
+              loading={busy === "gsp"}
+              onClick={generateGsp}
+            >
+              1-Click Generate (GSP)
+            </Button>
+
+            <Button
+              type="button"
               variant="secondary"
               icon={Download}
               disabled={locked}
@@ -1019,12 +1051,12 @@ export default function EwayBillPanel({ invoice, disabled, onUpdated }) {
 
             <Button
               type="button"
-              variant="primary"
+              variant="secondary"
               icon={Send}
               disabled={locked}
               onClick={() => openAction("record")}
             >
-              Record Generated E-Way Bill
+              Record Manually
             </Button>
           </>
         )}

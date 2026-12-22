@@ -105,6 +105,7 @@ export default function NotificationDropdown() {
   const [unreadCount, setUnreadCount] = useState(0);
   const [loading, setLoading] = useState(false);
   const [triggeringStats, setTriggeringStats] = useState(false);
+  const [triggeringMorning, setTriggeringMorning] = useState(false);
   const [triggeringStock, setTriggeringStock] = useState(false);
   const containerRef = useRef(null);
 
@@ -212,10 +213,13 @@ export default function NotificationDropdown() {
       setTriggeringStats(true);
       const res = await notificationApi.triggerDailyStats();
       if (res.data?.success) {
-        toast.success("6:00 PM Evening stats notification dispatched!");
+        const detail = res.data?.data?.details?.[0];
+        toast.success(
+          detail?.message || "6:00 PM Evening stats notification dispatched!",
+        );
         showWebNotification(
-          "Daily Sales Update 📊",
-          "Automated 6:00 PM evening business summary was sent with icon!",
+          detail?.title || "Evening Business Summary 📊",
+          detail?.message || "6:00 PM business summary dispatched.",
         );
         await fetchNotifications();
       }
@@ -223,6 +227,29 @@ export default function NotificationDropdown() {
       toast.error(err.response?.data?.message || "Failed to trigger stats");
     } finally {
       setTriggeringStats(false);
+    }
+  };
+
+  // Trigger 12 AM morning greeting on-demand for immediate testing
+  const handleTriggerMorningGreeting = async () => {
+    try {
+      setTriggeringMorning(true);
+      const res = await notificationApi.triggerMorningGreeting();
+      if (res.data?.success) {
+        const detail = res.data?.data?.details?.[0];
+        toast.success(
+          detail?.message || "12:00 AM Morning greeting dispatched!",
+        );
+        showWebNotification(
+          detail?.title || "Good Morning from TrueBill ☀️",
+          detail?.message || "Morning sales comparison greeting dispatched.",
+        );
+        await fetchNotifications();
+      }
+    } catch (err) {
+      toast.error(err.response?.data?.message || "Failed to trigger morning greeting");
+    } finally {
+      setTriggeringMorning(false);
     }
   };
 
@@ -330,12 +357,23 @@ export default function NotificationDropdown() {
             <button
               type="button"
               className="notif-test-btn"
+              onClick={handleTriggerMorningGreeting}
+              disabled={triggeringMorning}
+              title="Test 12:00 AM morning sales greeting notification"
+            >
+              <TrendingUp size={13} color="#0ea5e9" />
+              <span>{triggeringMorning ? "Sending..." : "Test 12 AM"}</span>
+            </button>
+
+            <button
+              type="button"
+              className="notif-test-btn"
               onClick={handleTriggerDailyStats}
               disabled={triggeringStats}
               title="Test 6:00 PM automated sales stats notification"
             >
               <BarChart3 size={13} color="#7c3aed" />
-              <span>{triggeringStats ? "Sending..." : "Test 6 PM Stats"}</span>
+              <span>{triggeringStats ? "Sending..." : "Test 6 PM"}</span>
             </button>
 
             <button
@@ -346,7 +384,7 @@ export default function NotificationDropdown() {
               title="Test low stock automated notification"
             >
               <AlertTriangle size={13} color="#d97706" />
-              <span>{triggeringStock ? "Checking..." : "Test Low Stock"}</span>
+              <span>{triggeringStock ? "Checking..." : "Low Stock"}</span>
             </button>
           </div>
         </div>

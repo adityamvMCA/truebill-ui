@@ -69,6 +69,16 @@ const emptyForm = {
   inputCgstLedgerId: "",
   inputSgstLedgerId: "",
   inputIgstLedgerId: "",
+  gspEnabled: false,
+  gspProvider: "SANDBOX",
+  gspEnvironment: "SANDBOX",
+  gspBaseUrl: "",
+  gspClientId: "",
+  gspClientSecret: "",
+  gspUsername: "",
+  gspPassword: "",
+  gspHasClientSecret: false,
+  gspHasPassword: false,
 };
 
 const GSTIN_REGEX = /^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
@@ -306,12 +316,23 @@ const getErrorMessage = (error) => {
 const toForm = (configuration) => {
   if (!configuration) return { ...emptyForm };
 
+  const gsp = configuration.gspIntegration || {};
   const form = {
     ...emptyForm,
     registrationType: configuration.registrationType || "REGULAR",
     gstin: configuration.gstin || "",
     stateCode: configuration.stateCode || "",
     defaultGstRate: String(configuration.defaultGstRate ?? 18),
+    gspEnabled: Boolean(gsp.enabled),
+    gspProvider: gsp.provider || "SANDBOX",
+    gspEnvironment: gsp.environment || "SANDBOX",
+    gspBaseUrl: gsp.baseUrl || "",
+    gspClientId: gsp.clientId || "",
+    gspUsername: gsp.username || "",
+    gspClientSecret: "",
+    gspPassword: "",
+    gspHasClientSecret: Boolean(gsp.hasClientSecret),
+    gspHasPassword: Boolean(gsp.hasPassword),
   };
 
   for (const field of ALL_LEDGER_FIELDS) {
@@ -553,6 +574,16 @@ function TaxConfiguration() {
       gstin: isUnregistered ? null : form.gstin,
       stateCode: derivedStateCode || null,
       defaultGstRate: Number(form.defaultGstRate),
+      gspIntegration: {
+        enabled: Boolean(form.gspEnabled),
+        provider: form.gspProvider || "SANDBOX",
+        environment: form.gspEnvironment || "SANDBOX",
+        baseUrl: form.gspBaseUrl || "",
+        clientId: form.gspClientId || "",
+        username: form.gspUsername || "",
+        ...(form.gspClientSecret ? { clientSecret: form.gspClientSecret } : {}),
+        ...(form.gspPassword ? { password: form.gspPassword } : {}),
+      },
     };
 
     for (const field of ALL_LEDGER_FIELDS) {
@@ -760,6 +791,100 @@ function TaxConfiguration() {
               disabled={busy}
             />
           ))}
+        </div>
+      </div>
+
+      <div className="box-modal-section">
+        <SectionHeader
+          icon={<ShieldCheck size={17} />}
+          title="1-Click E-Invoice & E-Way Bill GSP API"
+          subtitle="Connect ClearTax, MasterGST, or Sandbox mode for direct IRN & E-Way Bill generation"
+          action={
+            <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
+              <input
+                type="checkbox"
+                checked={Boolean(form.gspEnabled)}
+                disabled={busy}
+                onChange={(e) =>
+                  setForm((prev) => ({ ...prev, gspEnabled: e.target.checked }))
+                }
+              />
+              <span>Enable GSP API</span>
+            </label>
+          }
+        />
+
+        <div className="tc-grid">
+          <SelectField
+            id="gspProvider"
+            label="GSP Provider"
+            value={form.gspProvider}
+            onChange={handleChange}
+            disabled={busy || !form.gspEnabled}
+          >
+            <option value="SANDBOX">Built-in Test Sandbox (Instant Demo)</option>
+            <option value="MASTERGST">MasterGST</option>
+            <option value="CLEARTAX">ClearTax</option>
+            <option value="CUSTOM">Custom GSP Endpoint</option>
+          </SelectField>
+
+          <SelectField
+            id="gspEnvironment"
+            label="Environment"
+            value={form.gspEnvironment}
+            onChange={handleChange}
+            disabled={busy || !form.gspEnabled}
+          >
+            <option value="SANDBOX">Sandbox</option>
+            <option value="PRODUCTION">Production (Live IRP/NIC)</option>
+          </SelectField>
+
+          {form.gspProvider !== "SANDBOX" && (
+            <>
+              <Input
+                label="Custom Base URL (optional)"
+                name="gspBaseUrl"
+                value={form.gspBaseUrl}
+                onChange={handleChange}
+                placeholder="https://api.mastergst.com/einvoice"
+                disabled={busy || !form.gspEnabled}
+              />
+              <Input
+                label="GSP Client ID"
+                name="gspClientId"
+                value={form.gspClientId}
+                onChange={handleChange}
+                placeholder="Enter GSP client_id"
+                disabled={busy || !form.gspEnabled}
+              />
+              <Input
+                label={form.gspHasClientSecret ? "GSP Client Secret (Saved — leave blank to keep)" : "GSP Client Secret"}
+                name="gspClientSecret"
+                type="password"
+                value={form.gspClientSecret}
+                onChange={handleChange}
+                placeholder={form.gspHasClientSecret ? "••••••••••••" : "Enter client secret"}
+                disabled={busy || !form.gspEnabled}
+              />
+              <Input
+                label="NIC / IRP Username"
+                name="gspUsername"
+                value={form.gspUsername}
+                onChange={handleChange}
+                placeholder="IRP API username"
+                disabled={busy || !form.gspEnabled}
+              />
+              <Input
+                label={form.gspHasPassword ? "NIC / IRP Password (Saved — leave blank to keep)" : "NIC / IRP Password"}
+                name="gspPassword"
+                type="password"
+                value={form.gspPassword}
+                onChange={handleChange}
+                placeholder={form.gspHasPassword ? "••••••••••••" : "Enter API password"}
+                disabled={busy || !form.gspEnabled}
+              />
+            </>
+          )}
         </div>
       </div>
 

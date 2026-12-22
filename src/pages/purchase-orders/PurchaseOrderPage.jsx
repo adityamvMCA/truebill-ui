@@ -108,6 +108,7 @@
 //   const [loadFailed, setLoadFailed] = useState(false);
 //   const [uncertainResult, setUncertainResult] = useState(false);
 //   const [showNotes, setShowNotes] = useState(false);
+
 //   const [dirty, setDirty] = useState(false);
 
 //   const submitLock = useRef(false);
@@ -1263,6 +1264,8 @@ import EntitySearchPicker from "../../components/common/EntitySearchPicker/Entit
 import useKeyboardOpen from "../../hooks/useKeyboardOpen";
 import { PrintDocument } from "../../invoice-templates/TemplateManager";
 import ShareInvoiceButton from "../../components/common/ShareInvoice/ShareInvoiceButton";
+import SupplierRegistration from "../suppliers/SupplierRegistration";
+import ProductModal from "../Products/ProductModal";
 
 import {
   PURCHASE_ORDER_BASE,
@@ -1528,6 +1531,9 @@ function PurchaseOrderPage({ mode = "create" }) {
     useState(false);
 
   const [showNotes, setShowNotes] = useState(false);
+
+  const [quickSupplierOpen, setQuickSupplierOpen] = useState(false);
+  const [quickProductOpen, setQuickProductOpen] = useState(false);
   const [dirty, setDirty] = useState(false);
 
   const submitLock = useRef(false);
@@ -2618,9 +2624,22 @@ function PurchaseOrderPage({ mode = "create" }) {
 
             <section className="doc-top">
               <div className="doc-panel doc-party-panel">
-                <h2 className="doc-panel-title">
-                  Order To
-                </h2>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 8 }}>
+                  <h2 className="doc-panel-title" style={{ margin: 0 }}>
+                    Order To
+                  </h2>
+                  {isCreate && !quotationBased && (
+                    <button
+                      type="button"
+                      className="quick-add-inline-btn"
+                      disabled={disabled}
+                      onClick={() => setQuickSupplierOpen(true)}
+                    >
+                      <Plus size={13} />
+                      <span>New Supplier</span>
+                    </button>
+                  )}
+                </div>
 
                 {isCreate && !quotationBased ? (
                   <EntitySearchPicker
@@ -3050,10 +3069,11 @@ function PurchaseOrderPage({ mode = "create" }) {
               </div>
 
               {!sourceLocked && (
-                <div className="doc-add-item-row">
+                <div className="doc-add-item-row" style={{ display: "flex", gap: 8, alignItems: "stretch" }}>
                   <button
                     type="button"
                     className="doc-dashed-line"
+                    style={{ flex: 1 }}
                     disabled={
                       disabled || items.length >= 200
                     }
@@ -3061,6 +3081,16 @@ function PurchaseOrderPage({ mode = "create" }) {
                   >
                     <Plus size={16} />
                     Add Item
+                  </button>
+                  <button
+                    type="button"
+                    className="quick-add-inline-btn"
+                    style={{ padding: "0 14px" }}
+                    disabled={disabled || items.length >= 200}
+                    onClick={() => setQuickProductOpen(true)}
+                  >
+                    <Plus size={14} />
+                    <span>New Product</span>
                   </button>
                 </div>
               )}
@@ -3192,6 +3222,41 @@ function PurchaseOrderPage({ mode = "create" }) {
           </div>
         )}
       </form>
+
+      <SupplierRegistration
+        isOpen={quickSupplierOpen}
+        onClose={() => setQuickSupplierOpen(false)}
+        onSave={(created) => selectSupplier(created._id, created)}
+      />
+
+      <ProductModal
+        isOpen={quickProductOpen}
+        onClose={() => setQuickProductOpen(false)}
+        onSave={(created) => {
+          setProductCache((prev) => ({ ...prev, [created._id]: created }));
+          const emptyRow = items.find((it) => !it.productId);
+          if (emptyRow) {
+            selectProduct(emptyRow.rowId, created._id, created);
+          } else if (items.length < 200) {
+            const added = newItem();
+            setItems((prev) => [
+              ...prev,
+              {
+                ...added,
+                productId: created._id,
+                productName: created.name || "",
+                productCode: created.productCode || "",
+                productType: created.type || "",
+                unit: created.unit || "",
+                hsnSacCode: created.hsnSacCode || "",
+                unitRate: String(created.purchasePrice ?? 0),
+                gstRate: form.taxMode === "NONE" ? 0 : (created.gstRate ?? 0),
+              },
+            ]);
+            markChanged();
+          }
+        }}
+      />
     </div>
   );
 }

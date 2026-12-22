@@ -1,4 +1,3 @@
-
 // import {
 //   useEffect,
 //   useMemo,
@@ -1798,13 +1797,7 @@
 
 // export default DeliveryNoteCreation;
 
-
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   ArrowLeft,
@@ -1825,6 +1818,9 @@ import Textarea from "../../components/common/Form/Textarea";
 import Button from "../../components/common/Form/Button";
 import EntitySearchPicker from "../../components/common/EntitySearchPicker/EntitySearchPicker";
 import useKeyboardOpen from "../../hooks/useKeyboardOpen";
+import QuickCustomerModal from "../../components/common/QuickCreate/QuickCustomerModal";
+import ProductModal from "../Products/ProductModal";
+import TransporterModal from "../transporters/TransporterModal";
 import api from "../../services/api";
 import apiClient from "../../services/apiClient";
 import salesOrderApi from "../../services/modules/salesOrderApi";
@@ -1837,7 +1833,7 @@ import routes from "../../config/routes";
 /* ------------------------------------------------------------------ */
 /* Constants and helpers                                               */
 /* ------------------------------------------------------------------ */
-const DEFAULT_LIST_PATH = routes.sales.delivery
+const DEFAULT_LIST_PATH = routes.sales.delivery;
 const localDate = () => {
   const date = new Date();
   return [
@@ -1875,42 +1871,25 @@ const newItem = () => ({
 const recordId = (value) => {
   if (!value) return "";
   if (typeof value === "object") {
-    return String(
-      value._id || value.id || "",
-    );
+    return String(value._id || value.id || "");
   }
   return String(value);
 };
 const getErrors = (error) => {
   const body = error?.response?.data;
-  if (
-    Array.isArray(body?.errors) &&
-    body.errors.length
-  ) {
+  if (Array.isArray(body?.errors) && body.errors.length) {
     return body.errors.map((item) =>
       typeof item === "string"
         ? item
-        : item?.message ||
-          item?.msg ||
-          String(item),
+        : item?.message || item?.msg || String(item),
     );
   }
-  return [
-    body?.message ||
-      error?.message ||
-      "Unable to complete the request.",
-  ];
+  return [body?.message || error?.message || "Unable to complete the request."];
 };
-const parsePickerResponse = (
-  response,
-  resourceName,
-) => {
+const parsePickerResponse = (response, resourceName) => {
   const body = response?.data;
   if (body?.success === false) {
-    throw new Error(
-      body.message ||
-        `Unable to load ${resourceName}.`,
-    );
+    throw new Error(body.message || `Unable to load ${resourceName}.`);
   }
   const data = Array.isArray(body?.data)
     ? body.data
@@ -1922,17 +1901,11 @@ const parsePickerResponse = (
           ? body
           : null;
   if (!data) {
-    throw new Error(
-      `Invalid ${resourceName} response.`,
-    );
+    throw new Error(`Invalid ${resourceName} response.`);
   }
-  const pagination =
-    body?.pagination ||
-    body?.data?.pagination;
+  const pagination = body?.pagination || body?.data?.pagination;
   const rawTotal =
-    pagination?.total ??
-    pagination?.totalRecords ??
-    pagination?.totalItems;
+    pagination?.total ?? pagination?.totalRecords ?? pagination?.totalItems;
   if (
     rawTotal === undefined ||
     rawTotal === null ||
@@ -1954,11 +1927,7 @@ const parseQuantity = (value) => {
     return null;
   }
   const quantity = Number(input);
-  if (
-    !Number.isFinite(quantity) ||
-    quantity < 0.001 ||
-    quantity > 1000000
-  ) {
+  if (!Number.isFinite(quantity) || quantity < 0.001 || quantity > 1000000) {
     return null;
   }
   return quantity;
@@ -1967,20 +1936,16 @@ const validDate = (value) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
     return false;
   }
-  const date = new Date(
-    `${value}T00:00:00.000Z`,
-  );
+  const date = new Date(`${value}T00:00:00.000Z`);
   return (
-    !Number.isNaN(date.getTime()) &&
-    date.toISOString().slice(0, 10) === value
+    !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value
   );
 };
 const addressText = (customer, type) => {
   if (!customer) return "";
   const address =
     type === "shipping"
-      ? customer.shippingAddress ||
-        customer.billingAddress
+      ? customer.shippingAddress || customer.billingAddress
       : customer.billingAddress;
   return [
     address,
@@ -1995,88 +1960,51 @@ const addressText = (customer, type) => {
 const customerLabel = (customer) =>
   customer
     ? `${customer.customerName || "Customer"}${
-        customer.customerCode
-          ? ` (${customer.customerCode})`
-          : ""
+        customer.customerCode ? ` (${customer.customerCode})` : ""
       }`
     : "";
 const productLabel = (product) =>
   product
     ? `${product.name || product.productCode || "Product"}${
-        product.name && product.productCode
-          ? ` (${product.productCode})`
-          : ""
+        product.name && product.productCode ? ` (${product.productCode})` : ""
       }`
     : "";
 /* ------------------------------------------------------------------ */
 /* Stable picker callbacks                                             */
 /* ------------------------------------------------------------------ */
-const fetchCustomerOptions = async ({
-  search,
-  page,
-  limit,
-  signal,
-}) => {
-  const response = await apiClient.get(
-    "/customers",
-    {
-      params: {
-        search,
-        page,
-        limit,
-        status: "Active",
-      },
-      signal,
+const fetchCustomerOptions = async ({ search, page, limit, signal }) => {
+  const response = await apiClient.get("/customers", {
+    params: {
+      search,
+      page,
+      limit,
+      status: "Active",
     },
-  );
-  return parsePickerResponse(
-    response,
-    "customers",
-  );
+    signal,
+  });
+  return parsePickerResponse(response, "customers");
 };
-const fetchGoodsProductOptions = async ({
-  search,
-  page,
-  limit,
-  signal,
-}) => {
-  const response = await apiClient.get(
-    "/products",
-    {
-      params: {
-        search,
-        page,
-        limit,
-        status: "ACTIVE",
-        type: "GOODS",
-      },
-      signal,
+const fetchGoodsProductOptions = async ({ search, page, limit, signal }) => {
+  const response = await apiClient.get("/products", {
+    params: {
+      search,
+      page,
+      limit,
+      status: "ACTIVE",
+      type: "GOODS",
     },
-  );
-  return parsePickerResponse(
-    response,
-    "products",
-  );
+    signal,
+  });
+  return parsePickerResponse(response, "products");
 };
-const getCustomerOptionId = (customer) =>
-  recordId(customer);
+const getCustomerOptionId = (customer) => recordId(customer);
 const getCustomerOptionLabel = (customer) =>
-  customer.customerName ||
-  customer.customerCode ||
-  "Customer";
+  customer.customerName || customer.customerCode || "Customer";
 const getCustomerOptionSubtitle = (customer) =>
-  [
-    customer.customerCode,
-    customer.gstNo,
-  ]
-    .filter(Boolean)
-    .join(" · ");
-const getProductOptionId = (product) =>
-  recordId(product);
+  [customer.customerCode, customer.gstNo].filter(Boolean).join(" · ");
+const getProductOptionId = (product) => recordId(product);
 const getProductOptionLabel = (product) =>
-  product.name ||
-  product.productCode ||
-  "Product";
+  product.name || product.productCode || "Product";
 const getProductOptionSubtitle = (product) =>
   [
     product.productCode,
@@ -2103,7 +2031,11 @@ const unwrapRecord = (response, keys = []) => {
     ...keys.map((key) => body?.[key]),
     body,
   ];
-  return candidates.find((value) => value && !Array.isArray(value) && typeof value === "object") || null;
+  return (
+    candidates.find(
+      (value) => value && !Array.isArray(value) && typeof value === "object",
+    ) || null
+  );
 };
 
 const unwrapOrderList = (response) => {
@@ -2117,12 +2049,12 @@ const unwrapOrderList = (response) => {
     : Array.isArray(body?.data?.orders)
       ? body.data.orders
       : Array.isArray(body?.data?.data)
-      ? body.data.data
-      : Array.isArray(body?.orders)
-        ? body.orders
-        : Array.isArray(body)
-          ? body
-          : null;
+        ? body.data.data
+        : Array.isArray(body?.orders)
+          ? body.orders
+          : Array.isArray(body)
+            ? body
+            : null;
 
   if (!records) {
     throw new Error("Invalid Sales Order list response.");
@@ -2141,18 +2073,13 @@ const moneyFromPaise = (value) =>
 const orderDateLabel = (value) => {
   if (!value) return "—";
   const date = new Date(value);
-  return Number.isNaN(date.getTime())
-    ? "—"
-    : date.toLocaleDateString("en-IN");
+  return Number.isNaN(date.getTime()) ? "—" : date.toLocaleDateString("en-IN");
 };
 
-function DeliveryNoteCreation({
-  listPath = DEFAULT_LIST_PATH,
-}) {
+function DeliveryNoteCreation({ listPath = DEFAULT_LIST_PATH }) {
   const navigate = useNavigate();
   const keyboardOpen = useKeyboardOpen();
-  const [form, setForm] =
-    useState(initialForm);
+  const [form, setForm] = useState(initialForm);
 
   const [createFrom, setCreateFrom] = useState("DIRECT");
   const [salesOrders, setSalesOrders] = useState([]);
@@ -2161,33 +2088,23 @@ function DeliveryNoteCreation({
   const [selectedSalesOrder, setSelectedSalesOrder] = useState(null);
   const [orderLoading, setOrderLoading] = useState(false);
 
-  const [items, setItems] = useState(
-    () => [newItem()],
-  );
+  const [items, setItems] = useState(() => [newItem()]);
   // Cache selected records only.
-  const [customerRecords, setCustomerRecords] =
-    useState({});
-  const [productRecords, setProductRecords] =
-    useState({});
-  const [saving, setSaving] =
-    useState(false);
-  const [errors, setErrors] =
-    useState([]);
-  const [showNotes, setShowNotes] =
-    useState(false);
-  const [showTerms, setShowTerms] =
-    useState(false);
-  const [createdNote, setCreatedNote] =
-    useState(null);
-  const [uncertain, setUncertain] =
-    useState(false);
+  const [customerRecords, setCustomerRecords] = useState({});
+  const [productRecords, setProductRecords] = useState({});
+  const [saving, setSaving] = useState(false);
+  const [errors, setErrors] = useState([]);
+  const [showNotes, setShowNotes] = useState(false);
+  const [showTerms, setShowTerms] = useState(false);
+  const [createdNote, setCreatedNote] = useState(null);
+  const [uncertain, setUncertain] = useState(false);
+  const [quickCustomerOpen, setQuickCustomerOpen] = useState(false);
+  const [quickProductOpen, setQuickProductOpen] = useState(false);
+  const [quickTransporterOpen, setQuickTransporterOpen] = useState(false);
   const submitLock = useRef(false);
   const mountedRef = useRef(false);
   const dirtyRef = useRef(false);
-  const locked =
-    saving ||
-    uncertain ||
-    Boolean(createdNote);
+  const locked = saving || uncertain || Boolean(createdNote);
   useEffect(() => {
     mountedRef.current = true;
 
@@ -2229,68 +2146,41 @@ function DeliveryNoteCreation({
   }, []);
   useEffect(() => {
     const handleBeforeUnload = (event) => {
-      if (
-        !createdNote &&
-        (
-          dirtyRef.current ||
-          uncertain ||
-          saving
-        )
-      ) {
+      if (!createdNote && (dirtyRef.current || uncertain || saving)) {
         event.preventDefault();
         event.returnValue = "";
       }
     };
-    window.addEventListener(
-      "beforeunload",
-      handleBeforeUnload,
-    );
+    window.addEventListener("beforeunload", handleBeforeUnload);
     return () => {
-      window.removeEventListener(
-        "beforeunload",
-        handleBeforeUnload,
-      );
+      window.removeEventListener("beforeunload", handleBeforeUnload);
     };
   }, [createdNote, uncertain, saving]);
   /* ---------------------------------------------------------------- */
   /* Derived values                                                    */
   /* ---------------------------------------------------------------- */
-  const selectedCustomer =
-    customerRecords[form.customerId] || null;
+  const selectedCustomer = customerRecords[form.customerId] || null;
   const productMap = useMemo(
-    () =>
-      new Map(
-        Object.entries(productRecords),
-      ),
+    () => new Map(Object.entries(productRecords)),
     [productRecords],
   );
-  const selectedItemCount = items.filter(
-    (item) => item.productId,
-  ).length;
+  const selectedItemCount = items.filter((item) => item.productId).length;
   const quantityByUnit = useMemo(() => {
     const totals = new Map();
     for (const item of items) {
-      const product =
-        productMap.get(item.productId);
-      const quantity =
-        parseQuantity(item.quantity);
+      const product = productMap.get(item.productId);
+      const quantity = parseQuantity(item.quantity);
       if (!product || quantity === null) {
         continue;
       }
       const unit = product.unit || "Units";
       const milli = Math.round(quantity * 1000);
-      totals.set(
-        unit,
-        (totals.get(unit) || 0) + milli,
-      );
+      totals.set(unit, (totals.get(unit) || 0) + milli);
     }
-    return Array.from(
-      totals,
-      ([unit, milli]) => ({
-        unit,
-        quantity: milli / 1000,
-      }),
-    );
+    return Array.from(totals, ([unit, milli]) => ({
+      unit,
+      quantity: milli / 1000,
+    }));
   }, [items, productMap]);
   /* ---------------------------------------------------------------- */
   /* Form handlers                                                     */
@@ -2363,7 +2253,9 @@ function DeliveryNoteCreation({
       }
 
       if (!["CONFIRMED", "IN_PROGRESS"].includes(order.status)) {
-        throw new Error("Only confirmed or in-progress Sales Orders can create Delivery Notes.");
+        throw new Error(
+          "Only confirmed or in-progress Sales Orders can create Delivery Notes.",
+        );
       }
 
       const customerId = recordId(order.customerId);
@@ -2391,7 +2283,9 @@ function DeliveryNoteCreation({
         .filter((line) => line.lineId && recordId(line.productId));
 
       if (!goodsLines.length) {
-        throw new Error("This Sales Order has no Goods items available for delivery.");
+        throw new Error(
+          "This Sales Order has no Goods items available for delivery.",
+        );
       }
 
       const nextProducts = {};
@@ -2445,14 +2339,9 @@ function DeliveryNoteCreation({
     }
   };
 
-  const selectCustomer = (
-    customerId,
-    customerRecord,
-  ) => {
+  const selectCustomer = (customerId, customerRecord) => {
     if (locked) return;
-    const id = customerId
-      ? String(customerId)
-      : "";
+    const id = customerId ? String(customerId) : "";
     if (id && customerRecord) {
       setCustomerRecords((previous) => ({
         ...previous,
@@ -2468,10 +2357,8 @@ function DeliveryNoteCreation({
     setForm((previous) => ({
       ...previous,
       customerId: id,
-      contactPerson:
-        customerRecord?.contactPerson || "",
-      contactPhone:
-        customerRecord?.phone || "",
+      contactPerson: customerRecord?.contactPerson || "",
+      contactPhone: customerRecord?.phone || "",
       billingAddress: customerRecord
         ? addressText(customerRecord, "billing")
         : "",
@@ -2480,40 +2367,22 @@ function DeliveryNoteCreation({
         : "",
     }));
   };
-  const selectProduct = (
-    rowId,
-    productId,
-    productRecord,
-  ) => {
+  const selectProduct = (rowId, productId, productRecord) => {
     if (locked) return;
-    const id = productId
-      ? String(productId)
-      : "";
+    const id = productId ? String(productId) : "";
     if (id) {
       if (
         !productRecord ||
         productRecord.type !== "GOODS" ||
         productRecord.isDeleted ||
-        (
-          productRecord.status !== undefined &&
-          productRecord.status !== "ACTIVE"
-        )
+        (productRecord.status !== undefined &&
+          productRecord.status !== "ACTIVE")
       ) {
-        toast.error(
-          "Select an active Goods product.",
-        );
+        toast.error("Select an active Goods product.");
         return;
       }
-      if (
-        items.some(
-          (item) =>
-            item.rowId !== rowId &&
-            item.productId === id,
-        )
-      ) {
-        toast.error(
-          "This product is already included in the Delivery Note.",
-        );
+      if (items.some((item) => item.rowId !== rowId && item.productId === id)) {
+        toast.error("This product is already included in the Delivery Note.");
         return;
       }
       setProductRecords((previous) => ({
@@ -2533,11 +2402,7 @@ function DeliveryNoteCreation({
       ),
     );
   };
-  const updateItem = (
-    rowId,
-    field,
-    value,
-  ) => {
+  const updateItem = (rowId, field, value) => {
     if (locked) return;
     markDirty();
     setItems((previous) =>
@@ -2556,21 +2421,14 @@ function DeliveryNoteCreation({
       return;
     }
     markDirty();
-    setItems((previous) => [
-      ...previous,
-      newItem(),
-    ]);
+    setItems((previous) => [...previous, newItem()]);
   };
   const removeItem = (rowId) => {
     if (locked || items.length <= 1) {
       return;
     }
     markDirty();
-    setItems((previous) =>
-      previous.filter(
-        (item) => item.rowId !== rowId,
-      ),
-    );
+    setItems((previous) => previous.filter((item) => item.rowId !== rowId));
   };
   /* ---------------------------------------------------------------- */
   /* Validation                                                        */
@@ -2580,92 +2438,53 @@ function DeliveryNoteCreation({
     if (
       !selectedCustomer ||
       selectedCustomer.isDeleted ||
-      (
-        selectedCustomer.status !== undefined &&
-        selectedCustomer.status !== "Active"
-      )
+      (selectedCustomer.status !== undefined &&
+        selectedCustomer.status !== "Active")
     ) {
-      messages.push(
-        "Select an active customer.",
-      );
+      messages.push("Select an active customer.");
     }
 
     if (createFrom === "SALES_ORDER" && !selectedSalesOrder) {
       messages.push("Select a Sales Order before saving.");
     }
     if (!validDate(form.deliveryDate)) {
-      messages.push(
-        "A valid Delivery Note date is required.",
-      );
+      messages.push("A valid Delivery Note date is required.");
     }
     if (form.expectedDeliveryDate) {
       if (!validDate(form.expectedDeliveryDate)) {
-        messages.push(
-          "Expected delivery date is invalid.",
-        );
-      } else if (
-        form.expectedDeliveryDate <
-        form.deliveryDate
-      ) {
+        messages.push("Expected delivery date is invalid.");
+      } else if (form.expectedDeliveryDate < form.deliveryDate) {
         messages.push(
           "Expected delivery date cannot be before Delivery Note date.",
         );
       }
     }
-    if (
-      form.transportDocumentDate &&
-      !validDate(form.transportDocumentDate)
-    ) {
-      messages.push(
-        "Transport document date is invalid.",
-      );
+    if (form.transportDocumentDate && !validDate(form.transportDocumentDate)) {
+      messages.push("Transport document date is invalid.");
     }
     if (!form.shippingAddress.trim()) {
-      messages.push(
-        "Shipping address is required.",
-      );
+      messages.push("Shipping address is required.");
     }
-    if (
-      items.length < 1 ||
-      items.length > 200
-    ) {
-      messages.push(
-        "Add between 1 and 200 items.",
-      );
+    if (items.length < 1 || items.length > 200) {
+      messages.push("Add between 1 and 200 items.");
     }
     const selectedIds = new Set();
     items.forEach((item, index) => {
-      const product =
-        productMap.get(item.productId);
+      const product = productMap.get(item.productId);
       if (
         !product ||
         product.type !== "GOODS" ||
         product.isDeleted ||
-        (
-          product.status !== undefined &&
-          product.status !== "ACTIVE"
-        )
+        (product.status !== undefined && product.status !== "ACTIVE")
       ) {
-        messages.push(
-          `Select an active Goods product for item ${
-            index + 1
-          }.`,
-        );
-      } else if (
-        selectedIds.has(item.productId)
-      ) {
-        messages.push(
-          `Item ${
-            index + 1
-          }: a product can appear only once.`,
-        );
+        messages.push(`Select an active Goods product for item ${index + 1}.`);
+      } else if (selectedIds.has(item.productId)) {
+        messages.push(`Item ${index + 1}: a product can appear only once.`);
       }
       if (item.productId) {
         selectedIds.add(item.productId);
       }
-      if (
-        parseQuantity(item.quantity) === null
-      ) {
+      if (parseQuantity(item.quantity) === null) {
         messages.push(
           `Item ${
             index + 1
@@ -2684,23 +2503,17 @@ function DeliveryNoteCreation({
       }
 
       if (createFrom === "SALES_ORDER" && !item.salesOrderLineId) {
-        messages.push(`Item ${index + 1}: Sales Order line reference is missing.`);
-      }
-      if (
-        item.specification.trim().length > 1000
-      ) {
         messages.push(
-          `Item ${
-            index + 1
-          }: specification cannot exceed 1,000 characters.`,
+          `Item ${index + 1}: Sales Order line reference is missing.`,
+        );
+      }
+      if (item.specification.trim().length > 1000) {
+        messages.push(
+          `Item ${index + 1}: specification cannot exceed 1,000 characters.`,
         );
       }
       if (item.notes.trim().length > 500) {
-        messages.push(
-          `Item ${
-            index + 1
-          }: notes cannot exceed 500 characters.`,
-        );
+        messages.push(`Item ${index + 1}: notes cannot exceed 500 characters.`);
       }
     });
     const textLimits = [
@@ -2712,29 +2525,14 @@ function DeliveryNoteCreation({
       ["transporterName", 200, "Transporter"],
       ["vehicleNumber", 30, "Vehicle number"],
       ["trackingNumber", 100, "Tracking number"],
-      [
-        "transportDocumentNumber",
-        100,
-        "Transport document number",
-      ],
+      ["transportDocumentNumber", 100, "Transport document number"],
       ["eWayBillNumber", 50, "E-way bill reference"],
       ["notes", 1000, "Notes"],
-      [
-        "termsAndConditions",
-        5000,
-        "Terms and conditions",
-      ],
+      ["termsAndConditions", 5000, "Terms and conditions"],
     ];
-    for (
-      const [field, maxLength, label]
-      of textLimits
-    ) {
-      if (
-        form[field].trim().length > maxLength
-      ) {
-        messages.push(
-          `${label} cannot exceed ${maxLength} characters.`,
-        );
+    for (const [field, maxLength, label] of textLimits) {
+      if (form[field].trim().length > maxLength) {
+        messages.push(`${label} cannot exceed ${maxLength} characters.`);
       }
     }
     return [...new Set(messages)];
@@ -2802,12 +2600,13 @@ function DeliveryNoteCreation({
 
       requestStarted = true;
 
-      const response = createFrom === "SALES_ORDER"
-        ? await deliveryNoteApi.createFromOrder(
-            selectedSalesOrder.orderNumber,
-            payload,
-          )
-        : await api.deliveryNote.create(payload);
+      const response =
+        createFrom === "SALES_ORDER"
+          ? await deliveryNoteApi.createFromOrder(
+              selectedSalesOrder.orderNumber,
+              payload,
+            )
+          : await api.deliveryNote.create(payload);
       const note = response?.data?.data;
       if (
         response?.data?.success !== true ||
@@ -2824,20 +2623,13 @@ function DeliveryNoteCreation({
       if (!mountedRef.current) return;
       dirtyRef.current = false;
       setCreatedNote(note);
-      toast.success(
-        `${note.deliveryNoteNumber} created successfully`,
-      );
+      toast.success(`${note.deliveryNoteNumber} created successfully`);
     } catch (error) {
       if (!mountedRef.current) return;
       const status = error?.response?.status;
       const resultUncertain =
         requestStarted &&
-        (
-          error.uncertainResult ||
-          !status ||
-          status >= 500 ||
-          status === 408
-        );
+        (error.uncertainResult || !status || status >= 500 || status === 408);
       setUncertain(Boolean(resultUncertain));
       const messages = getErrors(error);
       setErrors(messages);
@@ -2851,10 +2643,7 @@ function DeliveryNoteCreation({
   };
   const exitPage = () => {
     if (submitLock.current) return;
-    if (
-      !createdNote &&
-      (dirtyRef.current || uncertain)
-    ) {
+    if (!createdNote && (dirtyRef.current || uncertain)) {
       const message = uncertain
         ? "The previous save may have reached the server. Check the Delivery Note list before creating another. Leave this page?"
         : "Discard the unsaved Delivery Note and leave?";
@@ -2869,19 +2658,17 @@ function DeliveryNoteCreation({
       type="button"
       icon={Save}
       loading={saving}
-      disabled={locked || orderLoading || (createFrom === "SALES_ORDER" && !selectedSalesOrder)}
+      disabled={
+        locked ||
+        orderLoading ||
+        (createFrom === "SALES_ORDER" && !selectedSalesOrder)
+      }
       onClick={handleSave}
     >
-      {saving
-        ? "Saving..."
-        : "Save Delivery Note"}
+      {saving ? "Saving..." : "Save Delivery Note"}
     </Button>
   );
-  const renderInput = (
-    label,
-    name,
-    extra = {},
-  ) => (
+  const renderInput = (label, name, extra = {}) => (
     <Input
       key={name}
       label={label}
@@ -2897,9 +2684,7 @@ function DeliveryNoteCreation({
   return (
     <div
       className={`doc-page dn-create-page ${
-        keyboardOpen
-          ? "is-keyboard-open"
-          : ""
+        keyboardOpen ? "is-keyboard-open" : ""
       }`}
     >
       <form
@@ -2922,46 +2707,34 @@ function DeliveryNoteCreation({
             </Button>
             <div className="doc-title">
               <Truck size={19} />
-              <span>
-                Create Delivery Note
-              </span>
+              <span>Create Delivery Note</span>
             </div>
           </div>
-          <div className="doc-header-actions">
-            {saveButton}
-          </div>
+          <div className="doc-header-actions">{saveButton}</div>
         </header>
-        {(errors.length > 0 ||
-          createdNote ||
-          uncertain) && (
+        {(errors.length > 0 || createdNote || uncertain) && (
           <div className="doc-alerts dn-alert-stack">
             {createdNote && (
-              <div
-                className="doc-alert dn-success"
-                role="status"
-              >
+              <div className="doc-alert dn-success" role="status">
                 <CheckCircle2 size={18} />
                 <div>
-                  <strong>
-                    {
-                      createdNote.deliveryNoteNumber
-                    }{" "}
-                    created
-                  </strong>
+                  <strong>{createdNote.deliveryNoteNumber} created</strong>
                   <p>
-                    Status:{" "}
-                    {createdNote.status ||
-                      "CREATED"}
-                    . Dispatch is handled
-                    separately.
+                    Status: {createdNote.status || "CREATED"}. Dispatch is
+                    handled separately.
                   </p>
-                  <div style={{ display: "flex", gap: "8px", marginTop: "10px", flexWrap: "wrap" }}>
+                  <div
+                    style={{
+                      display: "flex",
+                      gap: "8px",
+                      marginTop: "10px",
+                      flexWrap: "wrap",
+                    }}
+                  >
                     <Button
                       type="button"
                       variant="secondary"
-                      onClick={() =>
-                        navigate(listPath)
-                      }
+                      onClick={() => navigate(listPath)}
                     >
                       Go to Delivery Notes
                     </Button>
@@ -2974,10 +2747,14 @@ function DeliveryNoteCreation({
                           state: {
                             dispatchNote: {
                               deliveryNoteId: createdNote._id,
-                              deliveryNoteNumber: createdNote.deliveryNoteNumber,
+                              deliveryNoteNumber:
+                                createdNote.deliveryNoteNumber,
                               customerName: createdNote.customerName,
                               customerPhone: createdNote.contactPhone || "",
-                              destinationAddress: createdNote.shippingAddress || createdNote.billingAddress || "",
+                              destinationAddress:
+                                createdNote.shippingAddress ||
+                                createdNote.billingAddress ||
+                                "",
                               notes: `Delivery Note #${createdNote.deliveryNoteNumber}`,
                             },
                           },
@@ -2991,39 +2768,21 @@ function DeliveryNoteCreation({
               </div>
             )}
             {uncertain && (
-              <div
-                className="doc-alert"
-                role="status"
-              >
-                The save result is uncertain.
-                The form is locked to prevent an
-                accidental duplicate. Check the
-                Delivery Note list before
+              <div className="doc-alert" role="status">
+                The save result is uncertain. The form is locked to prevent an
+                accidental duplicate. Check the Delivery Note list before
                 submitting again.
               </div>
             )}
             {errors.length > 0 && (
-              <div
-                className="doc-alert doc-alert-error"
-                role="alert"
-              >
+              <div className="doc-alert doc-alert-error" role="alert">
                 <ul>
-                  {errors.map(
-                    (message, index) => (
-                      <li
-                        key={`${index}-${message}`}
-                      >
-                        {message}
-                      </li>
-                    ),
-                  )}
+                  {errors.map((message, index) => (
+                    <li key={`${index}-${message}`}>{message}</li>
+                  ))}
                 </ul>
                 {uncertain && (
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    onClick={exitPage}
-                  >
+                  <Button type="button" variant="secondary" onClick={exitPage}>
                     Check Delivery Note List
                   </Button>
                 )}
@@ -3031,22 +2790,24 @@ function DeliveryNoteCreation({
             )}
           </div>
         )}
-        <fieldset
-          className="doc-fieldset"
-          disabled={locked}
-        >
+        <fieldset className="doc-fieldset" disabled={locked}>
           <main className="doc-main">
             <section className="doc-panel dn-source-panel">
               <div className="dn-source-heading">
                 <div>
                   <h2 className="doc-panel-title">Create From</h2>
-                  <p className="dn-source-help">Create a Delivery Note directly or load it from a confirmed Sales Order.</p>
+                  <p className="dn-source-help">
+                    Create a Delivery Note directly or load it from a confirmed
+                    Sales Order.
+                  </p>
                 </div>
                 <FileText size={21} aria-hidden="true" />
               </div>
 
               <div className="dn-source-controls">
-                <label className="dn-source-label" htmlFor="dn-create-from">Reference Type</label>
+                <label className="dn-source-label" htmlFor="dn-create-from">
+                  Reference Type
+                </label>
                 <select
                   id="dn-create-from"
                   className="dn-source-select"
@@ -3060,7 +2821,9 @@ function DeliveryNoteCreation({
 
                 {createFrom === "SALES_ORDER" && (
                   <>
-                    <label className="dn-source-label" htmlFor="dn-sales-order">Sales Order Number</label>
+                    <label className="dn-source-label" htmlFor="dn-sales-order">
+                      Sales Order Number
+                    </label>
                     <select
                       id="dn-sales-order"
                       className="dn-source-select"
@@ -3069,19 +2832,33 @@ function DeliveryNoteCreation({
                       disabled={locked || ordersLoading || orderLoading}
                     >
                       <option value="">
-                        {ordersLoading ? "Loading Sales Orders..." : "Select Sales Order"}
+                        {ordersLoading
+                          ? "Loading Sales Orders..."
+                          : "Select Sales Order"}
                       </option>
                       {salesOrders.map((order) => (
                         <option key={order._id} value={order.orderNumber}>
-                          {order.orderNumber} — {order.customerName || "Customer"} ({order.status})
+                          {order.orderNumber} —{" "}
+                          {order.customerName || "Customer"} ({order.status})
                         </option>
                       ))}
                     </select>
-                    {ordersLoading && <span className="dn-source-loading"><LoaderCircle size={14} /> Loading orders...</span>}
-                    {!ordersLoading && salesOrders.length === 0 && (
-                      <span className="dn-source-help">No confirmed or in-progress Sales Orders found.</span>
+                    {ordersLoading && (
+                      <span className="dn-source-loading">
+                        <LoaderCircle size={14} /> Loading orders...
+                      </span>
                     )}
-                    {orderLoading && <span className="dn-source-loading"><LoaderCircle size={14} /> Loading Sales Order details...</span>}
+                    {!ordersLoading && salesOrders.length === 0 && (
+                      <span className="dn-source-help">
+                        No confirmed or in-progress Sales Orders found.
+                      </span>
+                    )}
+                    {orderLoading && (
+                      <span className="dn-source-loading">
+                        <LoaderCircle size={14} /> Loading Sales Order
+                        details...
+                      </span>
+                    )}
                   </>
                 )}
               </div>
@@ -3090,58 +2867,117 @@ function DeliveryNoteCreation({
                 <div className="dn-order-summary">
                   <div className="dn-order-summary-top">
                     <div>
-                      <span className="dn-order-eyebrow">Selected Sales Order</span>
+                      <span className="dn-order-eyebrow">
+                        Selected Sales Order
+                      </span>
                       <strong>{selectedSalesOrder.orderNumber}</strong>
                     </div>
-                    <span className="dn-order-status">{selectedSalesOrder.status}</span>
+                    <span className="dn-order-status">
+                      {selectedSalesOrder.status}
+                    </span>
                   </div>
                   <div className="dn-order-summary-grid">
-                    <div><span>Customer</span><strong>{selectedSalesOrder.customerName || "—"}</strong></div>
-                    <div><span>Customer Code</span><strong>{selectedSalesOrder.customerCode || "—"}</strong></div>
-                    <div><span>Order Date</span><strong>{orderDateLabel(selectedSalesOrder.orderDate)}</strong></div>
-                    <div><span>GSTIN</span><strong>{selectedSalesOrder.customerGstNo || "—"}</strong></div>
-                    <div><span>Expected Delivery</span><strong>{orderDateLabel(selectedSalesOrder.expectedDeliveryDate)}</strong></div>
-                    <div><span>Tax Mode</span><strong>{selectedSalesOrder.taxMode || "—"}</strong></div>
-                    <div><span>Payment Terms</span><strong>{selectedSalesOrder.paymentTerms || "—"}</strong></div>
-                    <div><span>Taxable Amount</span><strong>{moneyFromPaise(selectedSalesOrder.taxableAmountPaise)}</strong></div>
-                    <div><span>CGST / SGST / IGST</span><strong>{moneyFromPaise(selectedSalesOrder.cgstAmountPaise)} / {moneyFromPaise(selectedSalesOrder.sgstAmountPaise)} / {moneyFromPaise(selectedSalesOrder.igstAmountPaise)}</strong></div>
-                    <div><span>Order Total</span><strong>{moneyFromPaise(selectedSalesOrder.totalAmountPaise)}</strong></div>
+                    <div>
+                      <span>Customer</span>
+                      <strong>{selectedSalesOrder.customerName || "—"}</strong>
+                    </div>
+                    <div>
+                      <span>Customer Code</span>
+                      <strong>{selectedSalesOrder.customerCode || "—"}</strong>
+                    </div>
+                    <div>
+                      <span>Order Date</span>
+                      <strong>
+                        {orderDateLabel(selectedSalesOrder.orderDate)}
+                      </strong>
+                    </div>
+                    <div>
+                      <span>GSTIN</span>
+                      <strong>{selectedSalesOrder.customerGstNo || "—"}</strong>
+                    </div>
+                    <div>
+                      <span>Expected Delivery</span>
+                      <strong>
+                        {orderDateLabel(
+                          selectedSalesOrder.expectedDeliveryDate,
+                        )}
+                      </strong>
+                    </div>
+                    <div>
+                      <span>Tax Mode</span>
+                      <strong>{selectedSalesOrder.taxMode || "—"}</strong>
+                    </div>
+                    <div>
+                      <span>Payment Terms</span>
+                      <strong>{selectedSalesOrder.paymentTerms || "—"}</strong>
+                    </div>
+                    <div>
+                      <span>Taxable Amount</span>
+                      <strong>
+                        {moneyFromPaise(selectedSalesOrder.taxableAmountPaise)}
+                      </strong>
+                    </div>
+                    <div>
+                      <span>CGST / SGST / IGST</span>
+                      <strong>
+                        {moneyFromPaise(selectedSalesOrder.cgstAmountPaise)} /{" "}
+                        {moneyFromPaise(selectedSalesOrder.sgstAmountPaise)} /{" "}
+                        {moneyFromPaise(selectedSalesOrder.igstAmountPaise)}
+                      </strong>
+                    </div>
+                    <div>
+                      <span>Order Total</span>
+                      <strong>
+                        {moneyFromPaise(selectedSalesOrder.totalAmountPaise)}
+                      </strong>
+                    </div>
                   </div>
-                  <p className="dn-order-hint">Customer, addresses and Goods items are loaded from this order. You can adjust delivery quantities, but cannot change the linked products.</p>
+                  <p className="dn-order-hint">
+                    Customer, addresses and Goods items are loaded from this
+                    order. You can adjust delivery quantities, but cannot change
+                    the linked products.
+                  </p>
                 </div>
               )}
             </section>
 
             <section className="doc-top">
               <div className="doc-panel doc-party-panel">
-                <h2 className="doc-panel-title">
-                  {createFrom === "SALES_ORDER" ? "Deliver To (from Sales Order)" : "Deliver To"}
-                </h2>
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: 8,
+                    marginBottom: 8,
+                  }}
+                >
+                  <h2 className="doc-panel-title" style={{ margin: 0 }}>
+                    {createFrom === "SALES_ORDER"
+                      ? "Deliver To (from Sales Order)"
+                      : "Deliver To"}
+                  </h2>
+                  {createFrom !== "SALES_ORDER" && (
+                    <button
+                      type="button"
+                      className="quick-add-inline-btn"
+                      disabled={locked}
+                      onClick={() => setQuickCustomerOpen(true)}
+                    >
+                      <Plus size={13} />
+                      <span>New Customer</span>
+                    </button>
+                  )}
+                </div>
                 <EntitySearchPicker
                   label="Customer"
                   placeholder="Search customer, code, GSTIN..."
-                  fetchOptions={
-                    fetchCustomerOptions
-                  }
-                  getOptionId={
-                    getCustomerOptionId
-                  }
-                  getOptionLabel={
-                    getCustomerOptionLabel
-                  }
-                  getOptionSubtitle={
-                    getCustomerOptionSubtitle
-                  }
-                  selectedIds={
-                    form.customerId
-                      ? [form.customerId]
-                      : []
-                  }
-                  selectedLabel={
-                    customerLabel(
-                      selectedCustomer,
-                    )
-                  }
+                  fetchOptions={fetchCustomerOptions}
+                  getOptionId={getCustomerOptionId}
+                  getOptionLabel={getCustomerOptionLabel}
+                  getOptionSubtitle={getCustomerOptionSubtitle}
+                  selectedIds={form.customerId ? [form.customerId] : []}
+                  selectedLabel={customerLabel(selectedCustomer)}
                   onToggle={selectCustomer}
                   multiple={false}
                   disabled={locked || createFrom === "SALES_ORDER"}
@@ -3152,39 +2988,24 @@ function DeliveryNoteCreation({
                 {selectedCustomer && (
                   <div className="doc-party-card dn-party-card">
                     <div className="doc-avatar">
-                      {selectedCustomer.customerName
-                        ?.charAt(0)
-                        .toUpperCase() || "C"}
+                      {selectedCustomer.customerName?.charAt(0).toUpperCase() ||
+                        "C"}
                     </div>
                     <div className="doc-party-copy">
-                      <h3>
-                        {
-                          selectedCustomer.customerName
-                        }
-                      </h3>
-                      <p>
-                        {
-                          selectedCustomer.customerCode
-                        }
-                      </p>
+                      <h3>{selectedCustomer.customerName}</h3>
+                      <p>{selectedCustomer.customerCode}</p>
                       <p>
                         <span>GSTIN:</span>{" "}
-                        {selectedCustomer.gstNo ||
-                          "Not provided"}
+                        {selectedCustomer.gstNo || "Not provided"}
                       </p>
                       <p>
                         <span>Phone:</span>{" "}
-                        {selectedCustomer.phone ||
-                          "Not provided"}
+                        {selectedCustomer.phone || "Not provided"}
                       </p>
                       <p>
-                        <span>
-                          Customer Address:
-                        </span>{" "}
-                        {addressText(
-                          selectedCustomer,
-                          "billing",
-                        ) || "Not provided"}
+                        <span>Customer Address:</span>{" "}
+                        {addressText(selectedCustomer, "billing") ||
+                          "Not provided"}
                       </p>
                     </div>
                   </div>
@@ -3193,12 +3014,8 @@ function DeliveryNoteCreation({
                   <Textarea
                     label="Shipping Address"
                     name="shippingAddress"
-                    value={
-                      form.shippingAddress
-                    }
-                    onChange={
-                      handleFieldChange
-                    }
+                    value={form.shippingAddress}
+                    onChange={handleFieldChange}
                     maxLength={2000}
                     rows={3}
                     required
@@ -3207,12 +3024,8 @@ function DeliveryNoteCreation({
                   <Textarea
                     label="Billing Address"
                     name="billingAddress"
-                    value={
-                      form.billingAddress
-                    }
-                    onChange={
-                      handleFieldChange
-                    }
+                    value={form.billingAddress}
+                    onChange={handleFieldChange}
                     maxLength={2000}
                     rows={3}
                     readOnly={createFrom === "SALES_ORDER"}
@@ -3220,9 +3033,7 @@ function DeliveryNoteCreation({
                 </div>
               </div>
               <div className="doc-panel">
-                <h2 className="doc-panel-title">
-                  Delivery Note Details
-                </h2>
+                <h2 className="doc-panel-title">Delivery Note Details</h2>
                 <div className="doc-fields-grid">
                   <Input
                     label="Delivery Note Number"
@@ -3230,44 +3041,24 @@ function DeliveryNoteCreation({
                     value="Generated after saving"
                     readOnly
                   />
-                  {renderInput(
-                    "Delivery Note Date",
-                    "deliveryDate",
-                    {
-                      type: "date",
-                      required: true,
-                    },
-                  )}
-                  {renderInput(
-                    "Expected Delivery",
-                    "expectedDeliveryDate",
-                    {
-                      type: "date",
-                      min: form.deliveryDate,
-                    },
-                  )}
-                  {renderInput(
-                    "Customer Reference",
-                    "customerReference",
-                    {
-                      maxLength: 100,
-                    },
-                  )}
-                  {renderInput(
-                    "Contact Person",
-                    "contactPerson",
-                    {
-                      maxLength: 150,
-                    },
-                  )}
-                  {renderInput(
-                    "Contact Phone",
-                    "contactPhone",
-                    {
-                      type: "tel",
-                      maxLength: 30,
-                    },
-                  )}
+                  {renderInput("Delivery Note Date", "deliveryDate", {
+                    type: "date",
+                    required: true,
+                  })}
+                  {renderInput("Expected Delivery", "expectedDeliveryDate", {
+                    type: "date",
+                    min: form.deliveryDate,
+                  })}
+                  {renderInput("Customer Reference", "customerReference", {
+                    maxLength: 100,
+                  })}
+                  {renderInput("Contact Person", "contactPerson", {
+                    maxLength: 150,
+                  })}
+                  {renderInput("Contact Phone", "contactPhone", {
+                    type: "tel",
+                    maxLength: 30,
+                  })}
                 </div>
               </div>
             </section>
@@ -3283,238 +3074,218 @@ function DeliveryNoteCreation({
                       <th>Specification</th>
                       <th>Notes</th>
                       <th>
-                        <span className="doc-sr-only">
-                          Remove
-                        </span>
+                        <span className="doc-sr-only">Remove</span>
                       </th>
                     </tr>
                   </thead>
                   <tbody>
-                    {items.map(
-                      (item, index) => {
-                        const product =
-                          productMap.get(
-                            item.productId,
-                          );
-                        return (
-                          <tr
-                            key={item.rowId}
+                    {items.map((item, index) => {
+                      const product = productMap.get(item.productId);
+                      return (
+                        <tr key={item.rowId}>
+                          <td className="doc-cell-no" data-label="No.">
+                            {index + 1}
+                          </td>
+                          <td
+                            className="doc-cell-item"
+                            data-label="Goods Product"
                           >
-                            <td
-                              className="doc-cell-no"
-                              data-label="No."
-                            >
-                              {index + 1}
-                            </td>
-                            <td
-                              className="doc-cell-item"
-                              data-label="Goods Product"
-                            >
-                              {createFrom === "SALES_ORDER" ? (
-                                <div className="dn-linked-product">
-                                  <strong>{product?.name || "Product"}</strong>
-                                  <small>{product?.productCode || ""}</small>
-                                  <small>HSN/SAC: {item.hsnSacCode || "—"}</small>
-                                  <small>Rate: {moneyFromPaise(item.unitRatePaise)} · GST: {item.gstRate}%</small>
-                                  <small>Taxable: {moneyFromPaise(item.taxableAmountPaise)} · Line Total: {moneyFromPaise(item.totalAmountPaise)}</small>
-                                  <small>Order line: {item.salesOrderLineId}</small>
-                                </div>
-                              ) : (
-                                <EntitySearchPicker
-                                  placeholder="Search Goods product..."
-                                  fetchOptions={fetchGoodsProductOptions}
-                                  getOptionId={getProductOptionId}
-                                  getOptionLabel={getProductOptionLabel}
-                                  getOptionSubtitle={getProductOptionSubtitle}
-                                  selectedIds={item.productId ? [item.productId] : []}
-                                  selectedLabel={productLabel(product)}
-                                  onToggle={(productId, productRecord) =>
-                                    selectProduct(item.rowId, productId, productRecord)
-                                  }
-                                  multiple={false}
-                                  disabled={locked}
-                                  pageSize={20}
-                                  debounceMs={350}
-                                  emptyMessage="No matching Goods products found."
-                                />
-                              )}
-                              {product && (
-                                <small className="doc-item-meta">
-                                  {product.trackInventory
-                                    ? `Current stock: ${
-                                        product.currentStock ??
-                                        0
-                                      } ${
-                                        product.unit ||
-                                        ""
-                                      }`
-                                    : "Inventory not tracked"}
+                            {createFrom === "SALES_ORDER" ? (
+                              <div className="dn-linked-product">
+                                <strong>{product?.name || "Product"}</strong>
+                                <small>{product?.productCode || ""}</small>
+                                <small>HSN/SAC: {item.hsnSacCode || "—"}</small>
+                                <small>
+                                  Rate: {moneyFromPaise(item.unitRatePaise)} ·
+                                  GST: {item.gstRate}%
                                 </small>
-                              )}
-                            </td>
-                            <td data-label="Unit">
-                              <Input
-                                name={`unit-${item.rowId}`}
-                                aria-label={`Unit ${
-                                  index + 1
-                                }`}
-                                value={
-                                  product?.unit ||
-                                  "—"
-                                }
-                                readOnly
-                              />
-                            </td>
-                            <td data-label="Quantity">
-                              <Input
-                                name={`quantity-${item.rowId}`}
-                                aria-label={`Quantity ${
-                                  index + 1
-                                }`}
-                                type="number"
-                                min="0.001"
-                                max="1000000"
-                                step="0.001"
-                                inputMode="decimal"
-                                value={
-                                  item.quantity
-                                }
-                                onChange={(
-                                  event,
-                                ) =>
-                                  updateItem(
-                                    item.rowId,
-                                    "quantity",
-                                    event.target.value,
-                                  )
-                                }
-                              />
-                              {createFrom === "SALES_ORDER" && (
-                                <small className="dn-quantity-limit">
-                                  Ordered: {item.orderedQuantity} {product?.unit || ""}
+                                <small>
+                                  Taxable:{" "}
+                                  {moneyFromPaise(item.taxableAmountPaise)} ·
+                                  Line Total:{" "}
+                                  {moneyFromPaise(item.totalAmountPaise)}
                                 </small>
-                              )}
-                            </td>
-                            <td data-label="Specification">
-                              <Input
-                                name={`specification-${item.rowId}`}
-                                aria-label={`Specification ${
-                                  index + 1
-                                }`}
-                                value={
-                                  item.specification
+                                <small>
+                                  Order line: {item.salesOrderLineId}
+                                </small>
+                              </div>
+                            ) : (
+                              <EntitySearchPicker
+                                placeholder="Search Goods product..."
+                                fetchOptions={fetchGoodsProductOptions}
+                                getOptionId={getProductOptionId}
+                                getOptionLabel={getProductOptionLabel}
+                                getOptionSubtitle={getProductOptionSubtitle}
+                                selectedIds={
+                                  item.productId ? [item.productId] : []
                                 }
-                                maxLength={
-                                  1000
-                                }
-                                onChange={(
-                                  event,
-                                ) =>
-                                  updateItem(
+                                selectedLabel={productLabel(product)}
+                                onToggle={(productId, productRecord) =>
+                                  selectProduct(
                                     item.rowId,
-                                    "specification",
-                                    event.target.value,
+                                    productId,
+                                    productRecord,
                                   )
                                 }
-                                readOnly={createFrom === "SALES_ORDER"}
+                                multiple={false}
+                                disabled={locked}
+                                pageSize={20}
+                                debounceMs={350}
+                                emptyMessage="No matching Goods products found."
                               />
-                            </td>
-                            <td data-label="Item Notes">
-                              <Input
-                                name={`notes-${item.rowId}`}
-                                aria-label={`Notes ${
-                                  index + 1
-                                }`}
-                                value={
-                                  item.notes
-                                }
-                                maxLength={
-                                  500
-                                }
-                                onChange={(
-                                  event,
-                                ) =>
-                                  updateItem(
-                                    item.rowId,
-                                    "notes",
-                                    event.target.value,
-                                  )
-                                }
-                              />
-                            </td>
-                            <td
-                              className="doc-cell-action"
-                              data-label="Remove"
+                            )}
+                            {product && (
+                              <small className="doc-item-meta">
+                                {product.trackInventory
+                                  ? `Current stock: ${
+                                      product.currentStock ?? 0
+                                    } ${product.unit || ""}`
+                                  : "Inventory not tracked"}
+                              </small>
+                            )}
+                          </td>
+                          <td data-label="Unit">
+                            <Input
+                              name={`unit-${item.rowId}`}
+                              aria-label={`Unit ${index + 1}`}
+                              value={product?.unit || "—"}
+                              readOnly
+                            />
+                          </td>
+                          <td data-label="Quantity">
+                            <Input
+                              name={`quantity-${item.rowId}`}
+                              aria-label={`Quantity ${index + 1}`}
+                              type="number"
+                              min="0.001"
+                              max="1000000"
+                              step="0.001"
+                              inputMode="decimal"
+                              value={item.quantity}
+                              onChange={(event) =>
+                                updateItem(
+                                  item.rowId,
+                                  "quantity",
+                                  event.target.value,
+                                )
+                              }
+                            />
+                            {createFrom === "SALES_ORDER" && (
+                              <small className="dn-quantity-limit">
+                                Ordered: {item.orderedQuantity}{" "}
+                                {product?.unit || ""}
+                              </small>
+                            )}
+                          </td>
+                          <td data-label="Specification">
+                            <Input
+                              name={`specification-${item.rowId}`}
+                              aria-label={`Specification ${index + 1}`}
+                              value={item.specification}
+                              maxLength={1000}
+                              onChange={(event) =>
+                                updateItem(
+                                  item.rowId,
+                                  "specification",
+                                  event.target.value,
+                                )
+                              }
+                              readOnly={createFrom === "SALES_ORDER"}
+                            />
+                          </td>
+                          <td data-label="Item Notes">
+                            <Input
+                              name={`notes-${item.rowId}`}
+                              aria-label={`Notes ${index + 1}`}
+                              value={item.notes}
+                              maxLength={500}
+                              onChange={(event) =>
+                                updateItem(
+                                  item.rowId,
+                                  "notes",
+                                  event.target.value,
+                                )
+                              }
+                            />
+                          </td>
+                          <td className="doc-cell-action" data-label="Remove">
+                            <button
+                              type="button"
+                              className="doc-remove-button"
+                              aria-label={`Remove item ${index + 1}`}
+                              disabled={locked || items.length <= 1}
+                              onClick={() => removeItem(item.rowId)}
                             >
-                              <button
-                                type="button"
-                                className="doc-remove-button"
-                                aria-label={`Remove item ${
-                                  index + 1
-                                }`}
-                                disabled={
-                                  locked ||
-                                  items.length <= 1
-                                }
-                                onClick={() =>
-                                  removeItem(
-                                    item.rowId,
-                                  )
-                                }
-                              >
-                                <Trash2
-                                  size={16}
-                                />
-                              </button>
-                            </td>
-                          </tr>
-                        );
-                      },
-                    )}
+                              <Trash2 size={16} />
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
-              <div className="doc-add-item-row">
+              <div
+                className="doc-add-item-row"
+                style={{ display: "flex", gap: 8, alignItems: "stretch" }}
+              >
                 <button
                   type="button"
                   className="doc-dashed-line"
+                  style={{ flex: 1 }}
                   onClick={addItem}
-                  disabled={
-                    locked ||
-                    items.length >= 200
-                  }
+                  disabled={locked || items.length >= 200}
                 >
                   <Plus size={16} />
                   Add Item
                 </button>
+                {createFrom !== "SALES_ORDER" && (
+                  <button
+                    type="button"
+                    className="quick-add-inline-btn"
+                    style={{ padding: "0 14px" }}
+                    disabled={locked || items.length >= 200}
+                    onClick={() => setQuickProductOpen(true)}
+                  >
+                    <Plus size={14} />
+                    <span>New Product</span>
+                  </button>
+                )}
               </div>
             </section>
             <section className="doc-panel dn-transport-panel">
-              <h2 className="doc-panel-title">
-                Transport Details
-              </h2>
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 8,
+                  marginBottom: 10,
+                }}
+              >
+                <h2 className="doc-panel-title" style={{ margin: 0 }}>
+                  Transport Details
+                </h2>
+                <button
+                  type="button"
+                  className="quick-add-inline-btn"
+                  disabled={locked}
+                  onClick={() => setQuickTransporterOpen(true)}
+                >
+                  <Plus size={13} />
+                  <span>New Transporter</span>
+                </button>
+              </div>
               <div className="doc-fields-grid dn-transport-grid">
-                {renderInput(
-                  "Transporter",
-                  "transporterName",
-                  {
-                    maxLength: 200,
-                  },
-                )}
-                {renderInput(
-                  "Vehicle Number",
-                  "vehicleNumber",
-                  {
-                    maxLength: 30,
-                  },
-                )}
-                {renderInput(
-                  "Tracking Number",
-                  "trackingNumber",
-                  {
-                    maxLength: 100,
-                  },
-                )}
+                {renderInput("Transporter", "transporterName", {
+                  maxLength: 200,
+                })}
+                {renderInput("Vehicle Number", "vehicleNumber", {
+                  maxLength: 30,
+                })}
+                {renderInput("Tracking Number", "trackingNumber", {
+                  maxLength: 100,
+                })}
                 {renderInput(
                   "Transport Document Number",
                   "transportDocumentNumber",
@@ -3529,35 +3300,22 @@ function DeliveryNoteCreation({
                     type: "date",
                   },
                 )}
-                {renderInput(
-                  "E-Way Bill Reference",
-                  "eWayBillNumber",
-                  {
-                    maxLength: 50,
-                  },
-                )}
+                {renderInput("E-Way Bill Reference", "eWayBillNumber", {
+                  maxLength: 50,
+                })}
               </div>
               <p className="doc-note">
-                E-way bill reference is
-                informational. This screen does
-                not generate an e-way bill.
+                E-way bill reference is informational. This screen does not
+                generate an e-way bill.
               </p>
             </section>
             <section className="doc-bottom">
               <div className="doc-extras">
                 <button
                   type="button"
-                  className={`doc-extra-row ${
-                    showNotes
-                      ? "is-open"
-                      : ""
-                  }`}
+                  className={`doc-extra-row ${showNotes ? "is-open" : ""}`}
                   aria-expanded={showNotes}
-                  onClick={() =>
-                    setShowNotes(
-                      (value) => !value,
-                    )
-                  }
+                  onClick={() => setShowNotes((value) => !value)}
                 >
                   <StickyNote size={16} />
                   <span>Notes</span>
@@ -3569,9 +3327,7 @@ function DeliveryNoteCreation({
                       name="notes"
                       aria-label="Delivery Note notes"
                       value={form.notes}
-                      onChange={
-                        handleFieldChange
-                      }
+                      onChange={handleFieldChange}
                       maxLength={1000}
                       rows={3}
                     />
@@ -3579,22 +3335,12 @@ function DeliveryNoteCreation({
                 )}
                 <button
                   type="button"
-                  className={`doc-extra-row ${
-                    showTerms
-                      ? "is-open"
-                      : ""
-                  }`}
+                  className={`doc-extra-row ${showTerms ? "is-open" : ""}`}
                   aria-expanded={showTerms}
-                  onClick={() =>
-                    setShowTerms(
-                      (value) => !value,
-                    )
-                  }
+                  onClick={() => setShowTerms((value) => !value)}
                 >
                   <ClipboardList size={16} />
-                  <span>
-                    Terms & Conditions
-                  </span>
+                  <span>Terms & Conditions</span>
                   <ChevronDown size={16} />
                 </button>
                 {showTerms && (
@@ -3602,12 +3348,8 @@ function DeliveryNoteCreation({
                     <Textarea
                       name="termsAndConditions"
                       aria-label="Delivery terms and conditions"
-                      value={
-                        form.termsAndConditions
-                      }
-                      onChange={
-                        handleFieldChange
-                      }
+                      value={form.termsAndConditions}
+                      onChange={handleFieldChange}
                       maxLength={5000}
                       rows={4}
                     />
@@ -3617,39 +3359,22 @@ function DeliveryNoteCreation({
               <div className="doc-summary">
                 <div className="doc-summary-row">
                   <span>Creation Status</span>
-                  <strong>
-                    {createdNote?.status ||
-                      "CREATED"}
-                  </strong>
+                  <strong>{createdNote?.status || "CREATED"}</strong>
                 </div>
                 <div className="doc-summary-row">
                   <span>Selected Products</span>
-                  <strong>
-                    {selectedItemCount}
-                  </strong>
+                  <strong>{selectedItemCount}</strong>
                 </div>
-                {quantityByUnit.map(
-                  (entry) => (
-                    <div
-                      className="doc-summary-row"
-                      key={entry.unit}
-                    >
-                      <span>
-                        Quantity (
-                        {entry.unit})
-                      </span>
-                      <strong>
-                        {entry.quantity}
-                      </strong>
-                    </div>
-                  ),
-                )}
+                {quantityByUnit.map((entry) => (
+                  <div className="doc-summary-row" key={entry.unit}>
+                    <span>Quantity ({entry.unit})</span>
+                    <strong>{entry.quantity}</strong>
+                  </div>
+                ))}
                 <p className="doc-note">
-                  Quantities with different units
-                  are not added together. Saving
-                  creates the document only.
-                  Stock is checked and deducted
-                  at dispatch.
+                  Quantities with different units are not added together. Saving
+                  creates the document only. Stock is checked and deducted at
+                  dispatch.
                 </p>
               </div>
             </section>
@@ -3661,14 +3386,11 @@ function DeliveryNoteCreation({
         >
           <div className="doc-mobile-total">
             <span>
-              {createdNote
-                ? createdNote.deliveryNoteNumber
-                : "Delivery Note"}
+              {createdNote ? createdNote.deliveryNoteNumber : "Delivery Note"}
             </span>
             <strong>
               {createdNote
-                ? createdNote.status ||
-                  "CREATED"
+                ? createdNote.status || "CREATED"
                 : `${selectedItemCount} items`}
             </strong>
           </div>
@@ -3683,21 +3405,19 @@ function DeliveryNoteCreation({
               Exit
             </Button>
             {createdNote || uncertain ? (
-              <Button
-                type="button"
-                disabled={saving}
-                onClick={exitPage}
-              >
-                {uncertain
-                  ? "Check List"
-                  : "Go to List"}
+              <Button type="button" disabled={saving} onClick={exitPage}>
+                {uncertain ? "Check List" : "Go to List"}
               </Button>
             ) : (
               <Button
                 type="button"
                 icon={Save}
                 loading={saving}
-                disabled={locked || orderLoading || (createFrom === "SALES_ORDER" && !selectedSalesOrder)}
+                disabled={
+                  locked ||
+                  orderLoading ||
+                  (createFrom === "SALES_ORDER" && !selectedSalesOrder)
+                }
                 onClick={handleSave}
               >
                 Save Delivery Note
@@ -3706,6 +3426,52 @@ function DeliveryNoteCreation({
           </div>
         </div>
       </form>
+
+      <QuickCustomerModal
+        isOpen={quickCustomerOpen}
+        onClose={() => setQuickCustomerOpen(false)}
+        onSave={(created) => selectCustomer(created._id, created)}
+      />
+
+      <ProductModal
+        isOpen={quickProductOpen}
+        onClose={() => setQuickProductOpen(false)}
+        onSave={(created) => {
+          if (created.type !== "GOODS") {
+            toast("Only Goods products can be added to a Delivery Note.");
+            return;
+          }
+          setProductRecords((prev) => ({ ...prev, [created._id]: created }));
+          const emptyRow = items.find((it) => !it.productId);
+          if (emptyRow) {
+            selectProduct(emptyRow.rowId, created._id, created);
+          } else if (items.length < 200) {
+            const added = newItem();
+            setItems((prev) => [
+              ...prev,
+              {
+                ...added,
+                productId: created._id,
+              },
+            ]);
+            markDirty();
+          }
+        }}
+      />
+
+      <TransporterModal
+        isOpen={quickTransporterOpen}
+        onClose={() => setQuickTransporterOpen(false)}
+        onSave={(created) => {
+          markDirty();
+          setForm((prev) => ({
+            ...prev,
+            transporterName:
+              created.transporterName || created.name || prev.transporterName,
+            vehicleNumber: created.vehicleNumber || prev.vehicleNumber,
+          }));
+        }}
+      />
     </div>
   );
 }

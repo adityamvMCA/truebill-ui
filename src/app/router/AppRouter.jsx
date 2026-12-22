@@ -1,5 +1,5 @@
-import { lazy, Suspense } from "react";
-import { Routes, Route, Navigate } from "react-router-dom";
+import { lazy, Suspense, useEffect } from "react";
+import { Routes, Route, Navigate, useNavigate } from "react-router-dom";
 
 import routes from "../../config/routes";
 
@@ -151,8 +151,26 @@ const gated = (feature, element) => (
   <FeatureRoute feature={feature}>{element}</FeatureRoute>
 );
 
+const PushNavigationBridge = () => {
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    const handleNavigate = (event) => {
+      const target = event?.detail?.route;
+      if (target) {
+        navigate(target);
+      }
+    };
+    window.addEventListener("truebill:navigate", handleNavigate);
+    return () => window.removeEventListener("truebill:navigate", handleNavigate);
+  }, [navigate]);
+
+  return null;
+};
+
 const AppRouter = () => (
   <Suspense fallback={<GlobalSkeleton />}>
+    <PushNavigationBridge />
     <Routes>
       {/* =========================
           PUBLIC ROUTES

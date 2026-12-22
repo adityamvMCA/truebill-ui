@@ -1604,6 +1604,8 @@ import { PrintDocument } from "../../invoice-templates/TemplateManager";
 import ShareInvoiceButton from "../../components/common/ShareInvoice/ShareInvoiceButton";
 import BoxModal from "../../components/common/Modal/BoxModal";
 import EntitySearchPicker from "../../components/common/EntitySearchPicker/EntitySearchPicker";
+import SupplierRegistration from "../suppliers/SupplierRegistration";
+import ProductModal from "../Products/ProductModal";
 
 import useKeyboardOpen from "../../hooks/useKeyboardOpen";
 
@@ -1843,6 +1845,9 @@ function SupplierQuotationPage({ mode = "create" }) {
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState("");
   const [cancelling, setCancelling] = useState(false);
+
+  const [quickSupplierOpen, setQuickSupplierOpen] = useState(false);
+  const [quickProductOpen, setQuickProductOpen] = useState(false);
 
   const submitLock = useRef(false);
   const sourceLock = useRef(false);
@@ -2985,7 +2990,20 @@ function SupplierQuotationPage({ mode = "create" }) {
 
             <section className="doc-top">
               <div className="doc-panel doc-party-panel">
-                <h2 className="doc-panel-title">Quotation From</h2>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 8 }}>
+                  <h2 className="doc-panel-title" style={{ margin: 0 }}>Quotation From</h2>
+                  {isCreate && !rfqBased && (
+                    <button
+                      type="button"
+                      className="quick-add-inline-btn"
+                      disabled={disabled}
+                      onClick={() => setQuickSupplierOpen(true)}
+                    >
+                      <Plus size={13} />
+                      <span>New Supplier</span>
+                    </button>
+                  )}
+                </div>
 
                 {isCreate && !rfqBased && (
                   <EntitySearchPicker
@@ -3361,16 +3379,29 @@ function SupplierQuotationPage({ mode = "create" }) {
               </div>
 
               {!isView && (
-                <div className="doc-add-item-row">
+                <div className="doc-add-item-row" style={{ display: "flex", gap: 8, alignItems: "stretch" }}>
                   <button
                     type="button"
                     className="doc-dashed-line"
+                    style={{ flex: 1 }}
                     disabled={disabled || items.length >= 200 || (rfqBased && !rfq)}
                     onClick={addItem}
                   >
                     <Plus size={16} />
                     Add Item
                   </button>
+                  {!rfqBased && (
+                    <button
+                      type="button"
+                      className="quick-add-inline-btn"
+                      style={{ padding: "0 14px" }}
+                      disabled={disabled || items.length >= 200}
+                      onClick={() => setQuickProductOpen(true)}
+                    >
+                      <Plus size={14} />
+                      <span>New Product</span>
+                    </button>
+                  )}
                 </div>
               )}
             </section>
@@ -3517,6 +3548,41 @@ function SupplierQuotationPage({ mode = "create" }) {
           required
         />
       </BoxModal>
+
+      <SupplierRegistration
+        isOpen={quickSupplierOpen}
+        onClose={() => setQuickSupplierOpen(false)}
+        onSave={(created) => selectSupplier(created._id, created)}
+      />
+
+      <ProductModal
+        isOpen={quickProductOpen}
+        onClose={() => setQuickProductOpen(false)}
+        onSave={(created) => {
+          setProductCache((prev) => ({ ...prev, [created._id]: created }));
+          const emptyRow = items.find((it) => !it.productId);
+          if (emptyRow) {
+            chooseProduct(emptyRow.rowId, created._id, created);
+          } else if (items.length < 200) {
+            const added = newItem();
+            setItems((prev) => [
+              ...prev,
+              {
+                ...added,
+                productId: created._id,
+                productCode: created.productCode || "",
+                productName: created.name || "",
+                productType: created.type || "",
+                unit: created.unit || "",
+                hsnSacCode: created.hsnSacCode || "",
+                unitRate: String(created.purchasePrice ?? 0),
+                gstRate: form.taxMode === "NONE" ? 0 : (created.gstRate ?? 0),
+              },
+            ]);
+            markChanged();
+          }
+        }}
+      />
     </div>
   );
 }

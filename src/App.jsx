@@ -34,6 +34,8 @@
 // export default App;
 
 import { useEffect } from "react";
+import { Capacitor } from "@capacitor/core";
+import { App as CapacitorApp } from "@capacitor/app";
 import AppRouter from "./app/router/AppRouter";
 import { useAppVersionCheck } from "./hooks/useAppVersionCheck";
 import AppUpdateModal from "./components/common/AppUpdateModal";
@@ -48,13 +50,38 @@ function App() {
   const updateInfo = useAppVersionCheck();
 
   useEffect(() => {
-    const authToken = localStorage.getItem("token");
-
-    if (authToken) {
-      registerFcmToken().catch((error) => {
+    const syncFcm = (force = false) => {
+      registerFcmToken({ force }).catch((error) => {
         console.error("FCM registration failed:", error);
       });
+    };
+
+    syncFcm();
+
+    const onAuthOrTenantChange = () => syncFcm(true);
+    window.addEventListener("authLogin", onAuthOrTenantChange);
+    window.addEventListener("tenantUpdated", onAuthOrTenantChange);
+    window.addEventListener("storage", onAuthOrTenantChange);
+
+    let appStateHandle = null;
+    if (Capacitor.isNativePlatform()) {
+      CapacitorApp.addListener("appStateChange", ({ isActive }) => {
+        if (isActive && localStorage.getItem("token")) {
+          syncFcm(false);
+        }
+      })
+        .then((handle) => {
+          appStateHandle = handle;
+        })
+        .catch(() => {});
     }
+
+    return () => {
+      window.removeEventListener("authLogin", onAuthOrTenantChange);
+      window.removeEventListener("tenantUpdated", onAuthOrTenantChange);
+      window.removeEventListener("storage", onAuthOrTenantChange);
+      appStateHandle?.remove?.();
+    };
   }, []);
 
   return (

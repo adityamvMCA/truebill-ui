@@ -727,6 +727,8 @@ import {
 
 import "./MessagingSettings.css";
 import documentApi from "../../services/modules/documentApi";
+import { developerWhatsAppApi } from "../../services/modules/enterpriseApi";
+import useAuth from "../../hooks/useAuth";
 
 const PROVIDERS = [
   { value: "meta", label: "Meta WhatsApp Cloud API" },
@@ -769,6 +771,8 @@ const csvCell = (value) => {
 const sameSettings = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 function MessagingSettings() {
+  const { user } = useAuth();
+  const isDeveloper = user?.platformRole === "developer";
   const { settings: saved, log } = useMessagingStore();
 
   const [draft, setDraft] = useState(saved);
@@ -777,12 +781,21 @@ function MessagingSettings() {
   const [visible, setVisible] = useState(25);
   const [saving, setSaving] = useState(false);
   const [tokenSaved, setTokenSaved] = useState(false);
+  const [useDefaultNumber, setUseDefaultNumber] = useState(false);
   const [whatsappEnabled, setWhatsappEnabled] = useState(true);
   const [savedWhatsappEnabled, setSavedWhatsappEnabled] = useState(true);
   const [moduleCatalog, setModuleCatalog] = useState([]);
   const [moduleRules, setModuleRules] = useState({});
   const [savedModuleRules, setSavedModuleRules] = useState({});
   const [moduleFilter, setModuleFilter] = useState("ALL");
+
+  // Developer-only default TrueBill WhatsApp assignment state
+  const [devTenants, setDevTenants] = useState([]);
+  const [devDefaultInfo, setDevDefaultInfo] = useState({ configured: false, defaultNumber: "" });
+  const [devSelectedTenantId, setDevSelectedTenantId] = useState("");
+  const [devUseDefault, setDevUseDefault] = useState(true);
+  const [devSaving, setDevSaving] = useState(false);
+  const [devLoading, setDevLoading] = useState(false);
 
   /* Keep the draft in sync when storage changes elsewhere */
   useEffect(() => setDraft(saved), [saved]);
@@ -795,6 +808,16 @@ function MessagingSettings() {
         const body = res?.data ?? res;
         const srv = body?.settings || {};
         setTokenSaved(Boolean(srv?.whatsapp?.hasToken));
+        const isDefault = Boolean(srv?.useDefaultNumber);
+        setUseDefaultNumber(isDefault);
+        if (isDefault && srv?.mode === "business" && saved?.mode !== "business") {
+          saveSettings({
+            ...saved,
+            mode: "business",
+            provider: srv.provider || "meta",
+            businessNumber: srv.businessNumber || saved.businessNumber || "",
+          });
+        }
         const waOn = srv.whatsappEnabled !== false;
         setWhatsappEnabled(waOn);
         setSavedWhatsappEnabled(waOn);
@@ -806,6 +829,62 @@ function MessagingSettings() {
       })
       .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    if (!isDeveloper) return;
+    setDevLoading(true);
+    developerWhatsAppApi
+      .listTenants()
+      .then((res) => {
+        const d = res?.data || {};
+        const list = d.tenants || [];
+        setDevTenants(list);
+        setDevDefaultInfo(d.defaultPlatform || { configured: false, defaultNumber: "" });
+        if (list.length > 0 && !devSelectedTenantId) {
+          setDevSelectedTenantId(String(list[0]._id));
+          setDevUseDefault(Boolean(list[0].useDefaultNumber));
+        }
+      })
+      .catch(() => {})
+      .finally(() => setDevLoading(false));
+  }, [isDeveloper]);
+
+  const handleDeveloperSaveDefault = async () => {
+    if (!devSelectedTenantId) {
+      toast.error("Please select a tenant first");
+      return;
+    }
+    try {
+      setDevSaving(true);
+      const res = await developerWhatsAppApi.updateTenantDefault(devSelectedTenantId, {
+        useDefaultNumber: Boolean(devUseDefault),
+      });
+      const updated = res?.data?.tenant;
+      if (updated) {
+        setDevTenants((prev) =>
+          prev.map((t) => (String(t._id) === String(updated._id) ? { ...t, ...updated } : t)),
+        );
+        const activeTenantId =
+          sessionStorage.getItem("selectedTenantId") || user?.tenantId || "";
+        if (String(updated._id) === String(activeTenantId)) {
+          setUseDefaultNumber(Boolean(updated.useDefaultNumber));
+          if (updated.useDefaultNumber) {
+            saveSettings({
+              ...saved,
+              mode: "business",
+              provider: "meta",
+              businessNumber: updated.businessNumber || saved.businessNumber || "",
+            });
+          }
+        }
+      }
+      toast.success(res?.data?.message || "Default TrueBill WhatsApp setting saved");
+    } catch (err) {
+      toast.error(err?.response?.data?.message || "Failed to update tenant WhatsApp default");
+    } finally {
+      setDevSaving(false);
+    }
+  };
 
   const hasChanges =
     !sameSettings(draft, saved) ||
@@ -898,7 +977,7 @@ function MessagingSettings() {
       return;
     }
 
-    if (draft.mode === "business" && draft.provider === "meta") {
+    if (draft.mode === "business" && draft.provider === "meta" && !useDefaultNumber) {
       if (!phoneId) {
         toast.error("Enter your WhatsApp Phone Number ID.");
         return;
@@ -1028,6 +1107,76 @@ function MessagingSettings() {
       </div>
 
       <div className="company-settings-content">
+        {isDeveloper && (
+          <div className="settings-card" style={{ marginBottom: 18, borderColor: "#bbf7d0" }}>
+            <div className="settings-card-header">
+              <div className="settings-card-icon" style={{ background: "#dcfce7", color: "#15803d" }}>
+                <MessageCircle size={18} />
+              </div>
+              <div>
+                <h2>Developer Only — Assign Default TrueBill WhatsApp Number</h2>
+                <p>
+                  Select any tenant / tender below to route their Business WhatsApp messages through TrueBill&apos;s default WhatsApp mobile number
+                  {devDefaultInfo.defaultNumber ? ` (${devDefaultInfo.defaultNumber})` : ""}. Only visible to Developers.
+                </p>
+              </div>
+            </div>
+
+            <div className="settings-form-grid" style={{ alignItems: "end" }}>
+              <div>
+                <label className="form-label">Select Tenant / Tender</label>
+                <select
+                  className="form-input"
+                  value={devSelectedTenantId}
+                  disabled={devLoading}
+                  onChange={(e) => {
+                    const id = e.target.value;
+                    setDevSelectedTenantId(id);
+                    const found = devTenants.find((t) => String(t._id) === String(id));
+                    setDevUseDefault(Boolean(found?.useDefaultNumber));
+                  }}
+                >
+                  {devTenants.map((t) => (
+                    <option key={t._id} value={t._id}>
+                      {t.businessName} {t.clientCode ? `(${t.clientCode})` : ""} — {t.useDefaultNumber ? "Using TrueBill Default" : t.hasOwnCredentials ? "Own Meta API" : "Manual"}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, padding: "8px 0" }}>
+                <label style={{ display: "inline-flex", alignItems: "center", gap: 8, fontWeight: 600, fontSize: 13.5, cursor: "pointer" }}>
+                  <input
+                    type="checkbox"
+                    checked={Boolean(devUseDefault)}
+                    onChange={(e) => setDevUseDefault(e.target.checked)}
+                  />
+                  <span>Use Default TrueBill WhatsApp Number</span>
+                </label>
+
+                <Button
+                  type="button"
+                  variant="primary"
+                  disabled={devSaving || devLoading || !devSelectedTenantId}
+                  onClick={handleDeveloperSaveDefault}
+                >
+                  <Save size={16} />
+                  {devSaving ? "Saving..." : "Save Default Number"}
+                </Button>
+              </div>
+            </div>
+
+            {!devDefaultInfo.configured && (
+              <div className="msg-notice" style={{ marginTop: 10 }}>
+                <AlertTriangle size={16} />
+                <span>
+                  Server env <code>PHONE_NUMBER_ID</code> or <code>WHATSAPP_TOKEN</code> is not set yet. Configure them on your TrueBill backend env so default sending succeeds.
+                </span>
+              </div>
+            )}
+          </div>
+        )}
+
         {/* ---------------- Mode ---------------- */}
         <form onSubmit={handleSave}>
           <div className="settings-card">
@@ -1160,9 +1309,11 @@ function MessagingSettings() {
                 <div className="msg-notice">
                   <AlertTriangle size={16} />
                   <span>
-                    {tokenSaved
-                      ? "Connected. Messages are sent from your business account and the token is stored encrypted on the server."
-                      : "Not connected yet. Enter the Phone Number ID and a permanent System User token from Meta, then save."}
+                    {useDefaultNumber
+                      ? "Connected via TrueBill Default WhatsApp Number (enabled by Developer). Own Meta credentials are optional."
+                      : tokenSaved
+                        ? "Connected. Messages are sent from your business account and the token is stored encrypted on the server."
+                        : "Not connected yet. Enter the Phone Number ID and a permanent System User token from Meta, then save."}
                   </span>
                 </div>
 
@@ -1335,6 +1486,28 @@ function MessagingSettings() {
                         moduleCatalog.forEach((m) => {
                           next[m.key] = {
                             ...(next[m.key] || {}),
+                            templateName: m.defaultTemplateName || "sales_invoice_bill_truebill",
+                            headerType: "image",
+                            language: "en",
+                          };
+                        });
+                        return next;
+                      });
+                      toast.success("Applied real per-module WhatsApp template names. Click Save Module Settings.");
+                    }}
+                  >
+                    Use Real Module Templates
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="small"
+                    onClick={() => {
+                      setModuleRules((prev) => {
+                        const next = { ...prev };
+                        moduleCatalog.forEach((m) => {
+                          next[m.key] = {
+                            ...(next[m.key] || {}),
                             templateName: "sales_invoice_bill_truebill",
                             headerType: "image",
                             language: "en",
@@ -1342,7 +1515,7 @@ function MessagingSettings() {
                         });
                         return next;
                       });
-                      toast.success("Applied Sales Invoice visual template to all modules. Click Save Changes.");
+                      toast.success("Applied Sales Invoice visual template to all modules. Click Save Module Settings.");
                     }}
                   >
                     Use Sales Invoice Format for All
@@ -1369,7 +1542,7 @@ function MessagingSettings() {
                         const r = moduleRules[m.key] || {
                           enabled: m.defaultEnabled,
                           autoSend: m.defaultAutoSend,
-                          templateName: "sales_invoice_bill_truebill",
+                          templateName: m.defaultTemplateName || "sales_invoice_bill_truebill",
                           headerType: "image",
                           language: "en",
                         };
@@ -1428,7 +1601,7 @@ function MessagingSettings() {
                                 type="text"
                                 className="form-input"
                                 style={{ minWidth: 200, padding: "6px 8px", fontSize: 12.5 }}
-                                value={r.templateName || "sales_invoice_bill_truebill"}
+                                value={r.templateName || m.defaultTemplateName || "sales_invoice_bill_truebill"}
                                 disabled={!whatsappEnabled || !r.enabled}
                                 onChange={(e) => updateRule({ templateName: e.target.value })}
                               />

@@ -23,6 +23,7 @@ import {
   Image as ImageIcon,
   Landmark,
   QrCode,
+  CreditCard,
   Trash2,
 } from "lucide-react";
 
@@ -33,6 +34,7 @@ import Button from "../../components/common/Form/Button";
 
 import api from "../../services/api";
 import businessApi from "../../services/modules/businessApi";
+import { paymentReminderApi } from "../../services/modules/enterpriseApi";
 import AddBranchModal from "../../components/common/BusinessModals/AddBranchModal";
 import AddBusinessModal from "../../components/common/BusinessModals/AddBusinessModal";
 import { UpgradeAdModal } from "../../components/common/UpgradeAdBanner/UpgradeAdBanner";
@@ -129,6 +131,19 @@ const initialForm = {
   accountNo: "",
   ifsc: "",
   branch: "",
+  defaultCurrency: "INR",
+  loyaltyEnabled: false,
+  pointsPer100Rupees: "1",
+  rupeesPerPoint: "1",
+  minRedeemPoints: "10",
+  maxRedeemPercent: "25",
+  razorpayEnabled: false,
+  razorpayKeyId: "",
+  razorpayKeySecret: "",
+  razorpayWebhookSecret: "",
+  razorpayLedgerId: "",
+  hasRazorpayKeySecret: false,
+  hasRazorpayWebhookSecret: false,
 };
 
 const EMAIL_REGEX =
@@ -166,6 +181,8 @@ function CompanySettings() {
   // Multi-Company list & modal state
   const [myBusinesses, setMyBusinesses] = useState([]);
   const [isAddCompanyOpen, setIsAddCompanyOpen] = useState(false);
+  const [bankLedgers, setBankLedgers] = useState([]);
+  const [razorpayLoaded, setRazorpayLoaded] = useState(false);
 
   const [theme, setTheme] = useState(
     () =>
@@ -233,10 +250,10 @@ function CompanySettings() {
       setLoading(true);
 
       try {
-        const response =
-          await api.tenants.getById(
-            tenantId,
-          );
+        const [response, reminderRes] = await Promise.all([
+          api.tenants.getById(tenantId),
+          paymentReminderApi.dashboard().catch(() => null),
+        ]);
 
         const result = response?.data;
 
@@ -252,6 +269,15 @@ function CompanySettings() {
 
         const loadedTenant =
           result.tenant;
+
+        const reminderData = reminderRes?.data || null;
+        const rzCfg = reminderData?.config?.razorpay || {};
+        if (reminderData) {
+          setBankLedgers(reminderData.bankLedgers || []);
+          setRazorpayLoaded(true);
+        } else {
+          setRazorpayLoaded(false);
+        }
 
         setTenant(loadedTenant);
 
@@ -278,6 +304,21 @@ function CompanySettings() {
           accountNo: loadedTenant.bank?.accountNo || loadedTenant.bankDetails?.accountNumber || "",
           ifsc: loadedTenant.bank?.ifsc || loadedTenant.bankDetails?.ifscCode || "",
           branch: loadedTenant.bank?.branch || loadedTenant.bankDetails?.branch || "",
+          defaultCurrency: loadedTenant.defaultCurrency || "INR",
+          loyaltyEnabled: Boolean(loadedTenant.loyaltySettings?.enabled),
+          pointsPer100Rupees: String(loadedTenant.loyaltySettings?.pointsPer100Rupees ?? 1),
+          rupeesPerPoint: String(loadedTenant.loyaltySettings?.rupeesPerPoint ?? 1),
+          minRedeemPoints: String(loadedTenant.loyaltySettings?.minRedeemPoints ?? 10),
+          maxRedeemPercent: String(loadedTenant.loyaltySettings?.maxRedeemPercent ?? 25),
+          razorpayEnabled: Boolean(
+            rzCfg.enabled ?? loadedTenant.razorpaySettings?.enabled,
+          ),
+          razorpayKeyId: rzCfg.keyId || "",
+          razorpayKeySecret: "",
+          razorpayWebhookSecret: "",
+          razorpayLedgerId: rzCfg.defaultReceiptLedgerId || "",
+          hasRazorpayKeySecret: Boolean(rzCfg.hasKeySecret),
+          hasRazorpayWebhookSecret: Boolean(rzCfg.hasWebhookSecret),
         });
       } catch (error) {
         console.error(
@@ -631,6 +672,17 @@ function CompanySettings() {
           ifsc: formData.ifsc?.trim().toUpperCase() || "",
           branch: formData.branch?.trim() || "",
         },
+        defaultCurrency: formData.defaultCurrency || "INR",
+        loyaltySettings: {
+          enabled: Boolean(formData.loyaltyEnabled),
+          pointsPer100Rupees: Number(formData.pointsPer100Rupees ?? 1),
+          rupeesPerPoint: Number(formData.rupeesPerPoint ?? 1),
+          minRedeemPoints: Number(formData.minRedeemPoints ?? 10),
+          maxRedeemPercent: Number(formData.maxRedeemPercent ?? 25),
+        },
+        razorpaySettings: {
+          enabled: Boolean(formData.razorpayEnabled),
+        },
       };
 
       // Only send logo if it was actually changed by the user to avoid huge payloads (HTTP 413)
@@ -651,6 +703,35 @@ function CompanySettings() {
           result?.message ||
             "Failed to update company settings",
         );
+      }
+
+      if (razorpayLoaded || formData.razorpayEnabled || formData.razorpayKeyId || formData.razorpayKeySecret) {
+        try {
+          await paymentReminderApi.saveConfig({
+            razorpay: {
+              enabled: Boolean(formData.razorpayEnabled),
+              keyId: formData.razorpayKeyId?.trim() || "",
+              defaultReceiptLedgerId: formData.razorpayLedgerId || null,
+              ...(formData.razorpayKeySecret?.trim()
+                ? { keySecret: formData.razorpayKeySecret.trim() }
+                : {}),
+              ...(formData.razorpayWebhookSecret?.trim()
+                ? { webhookSecret: formData.razorpayWebhookSecret.trim() }
+                : {}),
+            },
+          });
+          setFormData((prev) => ({
+            ...prev,
+            hasRazorpayKeySecret: prev.hasRazorpayKeySecret || Boolean(prev.razorpayKeySecret?.trim()),
+            hasRazorpayWebhookSecret: prev.hasRazorpayWebhookSecret || Boolean(prev.razorpayWebhookSecret?.trim()),
+            razorpayKeySecret: "",
+            razorpayWebhookSecret: "",
+          }));
+        } catch (rzErr) {
+          if (formData.razorpayEnabled) {
+            throw rzErr;
+          }
+        }
       }
 
       const updatedTenant =
@@ -1246,6 +1327,180 @@ function CompanySettings() {
                     <span>Invoices will generate a scan-and-pay UPI QR code automatically with the invoice balance amount pre-filled.</span>
                   </div>
                 </div>
+              </div>
+
+              <div
+                style={{
+                  marginTop: "20px",
+                  paddingTop: "16px",
+                  borderTop: "1px solid #e2e8f0",
+                }}
+              >
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px", flexWrap: "wrap", gap: 8 }}>
+                  <div>
+                    <h3 style={{ margin: 0, fontSize: "0.95rem" }}>Customer Loyalty Points &amp; Currency</h3>
+                    <p style={{ margin: "2px 0 0", fontSize: "0.78rem", color: "#64748b" }}>
+                      Reward customers with points on posted bills and set default billing currency
+                    </p>
+                  </div>
+                  <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: "0.85rem", fontWeight: 600, cursor: "pointer" }}>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(formData.loyaltyEnabled)}
+                      onChange={(e) =>
+                        setFormData((prev) => ({ ...prev, loyaltyEnabled: e.target.checked }))
+                      }
+                    />
+                    <span>Enable Loyalty Points</span>
+                  </label>
+                </div>
+
+                <div className="settings-form-grid">
+                  <div>
+                    <label className="form-label">Default Invoice Currency</label>
+                    <select
+                      name="defaultCurrency"
+                      className="form-input"
+                      value={formData.defaultCurrency}
+                      onChange={handleChange}
+                    >
+                      {["INR", "USD", "EUR", "GBP", "AED", "SGD", "AUD", "CAD"].map((cur) => (
+                        <option key={cur} value={cur}>
+                          {cur}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <Input
+                    label="Points Earned per ₹100"
+                    name="pointsPer100Rupees"
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="0.5"
+                    disabled={!formData.loyaltyEnabled}
+                    value={formData.pointsPer100Rupees}
+                    onChange={handleChange}
+                  />
+                  <Input
+                    label="₹ Value per 1 Point"
+                    name="rupeesPerPoint"
+                    type="number"
+                    min="0.01"
+                    max="100"
+                    step="0.1"
+                    disabled={!formData.loyaltyEnabled}
+                    value={formData.rupeesPerPoint}
+                    onChange={handleChange}
+                  />
+                  <Input
+                    label="Min Points to Redeem"
+                    name="minRedeemPoints"
+                    type="number"
+                    min="0"
+                    step="1"
+                    disabled={!formData.loyaltyEnabled}
+                    value={formData.minRedeemPoints}
+                    onChange={handleChange}
+                  />
+                  <Input
+                    label="Max Redeem % per Bill"
+                    name="maxRedeemPercent"
+                    type="number"
+                    min="1"
+                    max="100"
+                    step="1"
+                    disabled={!formData.loyaltyEnabled}
+                    value={formData.maxRedeemPercent}
+                    onChange={handleChange}
+                  />
+                </div>
+              </div>
+
+              <div
+                style={{
+                  marginTop: "20px",
+                  paddingTop: "16px",
+                  borderTop: "1px solid #e2e8f0",
+                }}
+              >
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: formData.razorpayEnabled ? "12px" : "0", flexWrap: "wrap", gap: 8 }}>
+                  <div>
+                    <h3 style={{ margin: 0, fontSize: "0.95rem", display: "flex", alignItems: "center", gap: 6 }}>
+                      <CreditCard size={16} /> Online Payment Gateway — Razorpay (Optional)
+                    </h3>
+                    <p style={{ margin: "2px 0 0", fontSize: "0.78rem", color: "#64748b" }}>
+                      Not mandatory — leave disabled if you only accept Cash, Bank Transfer, or UPI QR. Enable to generate Razorpay Pay Links on invoices and auto-mark paid via webhook.
+                    </p>
+                  </div>
+                  <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: "0.85rem", fontWeight: 600, cursor: "pointer" }}>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(formData.razorpayEnabled)}
+                      onChange={(e) =>
+                        setFormData((prev) => ({ ...prev, razorpayEnabled: e.target.checked }))
+                      }
+                    />
+                    <span>Enable Razorpay</span>
+                  </label>
+                </div>
+
+                {formData.razorpayEnabled && (
+                  <>
+                    <div className="settings-form-grid">
+                      <Input
+                        label="Razorpay Key ID"
+                        name="razorpayKeyId"
+                        value={formData.razorpayKeyId}
+                        onChange={handleChange}
+                        placeholder="rzp_test_... or rzp_live_..."
+                      />
+                      <Input
+                        label={
+                          formData.hasRazorpayKeySecret
+                            ? "Key Secret (Saved — leave blank to keep)"
+                            : "Razorpay Key Secret"
+                        }
+                        name="razorpayKeySecret"
+                        type="password"
+                        value={formData.razorpayKeySecret}
+                        onChange={handleChange}
+                        placeholder={formData.hasRazorpayKeySecret ? "••••••••••••" : "Enter Key Secret"}
+                      />
+                      <Input
+                        label={
+                          formData.hasRazorpayWebhookSecret
+                            ? "Webhook Secret (Saved)"
+                            : "Razorpay Webhook Secret"
+                        }
+                        name="razorpayWebhookSecret"
+                        type="password"
+                        value={formData.razorpayWebhookSecret}
+                        onChange={handleChange}
+                        placeholder={formData.hasRazorpayWebhookSecret ? "••••••••••••" : "From Razorpay Webhooks"}
+                      />
+                      <div>
+                        <label className="form-label">Deposit Bank Ledger</label>
+                        <select
+                          name="razorpayLedgerId"
+                          className="form-input"
+                          value={formData.razorpayLedgerId}
+                          onChange={handleChange}
+                        >
+                          <option value="">Auto-select first active Bank ledger</option>
+                          {bankLedgers.map((l) => (
+                            <option key={l._id} value={l._id}>
+                              {l.code} · {l.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                    <p style={{ margin: "8px 0 0", fontSize: "0.75rem", color: "#64748b" }}>
+                      Optional Razorpay Webhook URL for auto-reconciliation: <code>https://truebillapi.trustiqtech.com/api/webhooks/razorpay</code>
+                    </p>
+                  </>
+                )}
               </div>
 
               <div className="settings-card-footer">

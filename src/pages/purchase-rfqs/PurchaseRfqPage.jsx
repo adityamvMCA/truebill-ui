@@ -29,6 +29,8 @@ import { PrintDocument } from "../../invoice-templates/TemplateManager";
 import ShareInvoiceButton from "../../components/common/ShareInvoice/ShareInvoiceButton";
 import ConfirmModal from "../../components/common/ConfirmModal/ConfirmModal";
 import EntitySearchPicker from "../../components/common/EntitySearchPicker/EntitySearchPicker";
+import SupplierRegistration from "../suppliers/SupplierRegistration";
+import ProductModal from "../Products/ProductModal";
 
 import useKeyboardOpen from "../../hooks/useKeyboardOpen";
 
@@ -263,6 +265,9 @@ function PurchaseRfqPage({ mode = "create" }) {
 
   const [error, setError] = useState("");
   const [showNotes, setShowNotes] = useState(false);
+
+  const [quickSupplierOpen, setQuickSupplierOpen] = useState(false);
+  const [quickProductOpen, setQuickProductOpen] = useState(false);
 
   const [action, setAction] = useState("");
   const [actionReason, setActionReason] = useState("");
@@ -1176,9 +1181,22 @@ function PurchaseRfqPage({ mode = "create" }) {
                     {isView ? "Selected Suppliers" : "Select Suppliers"}
                   </h2>
 
-                  <span className="rfqu-count-badge">
-                    {form.supplierIds.length} selected
-                  </span>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    {!isView && (
+                      <button
+                        type="button"
+                        className="quick-add-inline-btn"
+                        disabled={disabled}
+                        onClick={() => setQuickSupplierOpen(true)}
+                      >
+                        <Plus size={12} />
+                        <span>New Supplier</span>
+                      </button>
+                    )}
+                    <span className="rfqu-count-badge">
+                      {form.supplierIds.length} selected
+                    </span>
+                  </div>
                 </div>
 
                 {!isView && (
@@ -1467,15 +1485,26 @@ function PurchaseRfqPage({ mode = "create" }) {
               </div>
 
               {!itemsLocked && (
-                <div className="doc-add-item-row">
+                <div className="doc-add-item-row" style={{ display: "flex", gap: 8, alignItems: "stretch" }}>
                   <button
                     type="button"
                     className="doc-dashed-line"
+                    style={{ flex: 1 }}
                     disabled={disabled || items.length >= 200}
                     onClick={addItem}
                   >
                     <Plus size={16} />
                     Add Item
+                  </button>
+                  <button
+                    type="button"
+                    className="quick-add-inline-btn"
+                    style={{ padding: "0 14px" }}
+                    disabled={disabled || items.length >= 200}
+                    onClick={() => setQuickProductOpen(true)}
+                  >
+                    <Plus size={14} />
+                    <span>New Product</span>
                   </button>
                 </div>
               )}
@@ -1639,6 +1668,37 @@ function PurchaseRfqPage({ mode = "create" }) {
         cancelText="Stay Here"
         onCancel={() => setLeaveOpen(false)}
         onConfirm={confirmLeave}
+      />
+
+      <SupplierRegistration
+        isOpen={quickSupplierOpen}
+        onClose={() => setQuickSupplierOpen(false)}
+        onSave={(created) => toggleSupplier(created._id, created)}
+      />
+
+      <ProductModal
+        isOpen={quickProductOpen}
+        onClose={() => setQuickProductOpen(false)}
+        onSave={(created) => {
+          const emptyRow = items.find((it) => !it.productId);
+          if (emptyRow) {
+            selectProduct(emptyRow.rowId, created._id, created);
+          } else if (items.length < 200) {
+            const added = newItem();
+            setItems((prev) => [
+              ...prev,
+              {
+                ...added,
+                productId: created._id,
+                productCode: created.productCode || "",
+                productName: created.name || "",
+                productType: created.type || "",
+                unit: created.unit || "",
+              },
+            ]);
+            markChanged();
+          }
+        }}
       />
     </div>
   );

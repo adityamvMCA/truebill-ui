@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Bell, Mail, MessageSquare, QrCode, RefreshCw, Save } from "lucide-react";
+import { Bell, Copy, CreditCard, Mail, MessageSquare, QrCode, RefreshCw, Save } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import toast from "react-hot-toast";
 import Button from "../../../components/common/Form/Button";
@@ -11,7 +11,8 @@ const formatInr = (paise) =>
 
 export default function PaymentReminders() {
   const [data, setData] = useState({
-    config: { upiId: "", upiPayeeName: "", milestones: [3, 7, 15, 30], channels: ["EMAIL", "WHATSAPP"], messageTemplate: "" },
+    config: { upiId: "", upiPayeeName: "", milestones: [3, 7, 15, 30], channels: ["EMAIL", "WHATSAPP"], messageTemplate: "", razorpay: {} },
+    bankLedgers: [],
     overdueInvoices: [],
     logs: [],
     summary: {},
@@ -28,6 +29,13 @@ export default function PaymentReminders() {
     channels: ["EMAIL", "WHATSAPP"],
     autoEnabled: false,
     messageTemplate: "",
+    razorpayEnabled: false,
+    razorpayKeyId: "",
+    razorpayKeySecret: "",
+    razorpayWebhookSecret: "",
+    razorpayLedgerId: "",
+    hasRazorpayKeySecret: false,
+    hasRazorpayWebhookSecret: false,
   });
 
   const loadDashboard = useCallback(async () => {
@@ -37,6 +45,7 @@ export default function PaymentReminders() {
       const d = res?.data || {};
       setData(d);
       if (d.config) {
+        const rz = d.config.razorpay || {};
         setCfgForm({
           upiId: d.config.upiId || "",
           upiPayeeName: d.config.upiPayeeName || "",
@@ -44,6 +53,13 @@ export default function PaymentReminders() {
           channels: d.config.channels || ["EMAIL", "WHATSAPP"],
           autoEnabled: Boolean(d.config.autoEnabled),
           messageTemplate: d.config.messageTemplate || "",
+          razorpayEnabled: Boolean(rz.enabled),
+          razorpayKeyId: rz.keyId || "",
+          razorpayKeySecret: "",
+          razorpayWebhookSecret: "",
+          razorpayLedgerId: rz.defaultReceiptLedgerId || "",
+          hasRazorpayKeySecret: Boolean(rz.hasKeySecret),
+          hasRazorpayWebhookSecret: Boolean(rz.hasWebhookSecret),
         });
       }
     } catch (err) {
@@ -72,6 +88,13 @@ export default function PaymentReminders() {
         channels: cfgForm.channels,
         autoEnabled: cfgForm.autoEnabled,
         messageTemplate: cfgForm.messageTemplate,
+        razorpay: {
+          enabled: Boolean(cfgForm.razorpayEnabled),
+          keyId: cfgForm.razorpayKeyId,
+          defaultReceiptLedgerId: cfgForm.razorpayLedgerId || null,
+          ...(cfgForm.razorpayKeySecret ? { keySecret: cfgForm.razorpayKeySecret } : {}),
+          ...(cfgForm.razorpayWebhookSecret ? { webhookSecret: cfgForm.razorpayWebhookSecret } : {}),
+        },
       });
       toast.success("UPI & reminder settings saved");
       setShowConfig(false);
@@ -213,6 +236,81 @@ export default function PaymentReminders() {
               onChange={(e) => setCfgForm((p) => ({ ...p, messageTemplate: e.target.value }))}
             />
           </div>
+
+          <div style={{ borderTop: "1px solid var(--border-color, #e2e8f0)", paddingTop: 12 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
+              <strong style={{ fontSize: 13 }}>Razorpay Payment Links &amp; Auto-Reconciliation Webhook (Optional)</strong>
+              <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 13, cursor: "pointer" }}>
+                <input
+                  type="checkbox"
+                  checked={Boolean(cfgForm.razorpayEnabled)}
+                  onChange={(e) => setCfgForm((p) => ({ ...p, razorpayEnabled: e.target.checked }))}
+                />
+                <span>Enable Razorpay Gateway</span>
+              </label>
+            </div>
+            <p style={{ margin: "0 0 10px", fontSize: 11, color: "var(--text-secondary)" }}>
+              Optional — leave off if you only use UPI QR or bank transfer. You can also toggle this in Settings &rarr; Company Settings.
+            </p>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: 12 }}>
+              <div>
+                <label className="form-label">Razorpay Key ID</label>
+                <input
+                  type="text"
+                  className="form-input"
+                  placeholder="rzp_test_... or rzp_live_..."
+                  value={cfgForm.razorpayKeyId}
+                  disabled={!cfgForm.razorpayEnabled}
+                  onChange={(e) => setCfgForm((p) => ({ ...p, razorpayKeyId: e.target.value }))}
+                />
+              </div>
+              <div>
+                <label className="form-label">
+                  {cfgForm.hasRazorpayKeySecret ? "Key Secret (Saved — leave blank to keep)" : "Razorpay Key Secret"}
+                </label>
+                <input
+                  type="password"
+                  className="form-input"
+                  placeholder={cfgForm.hasRazorpayKeySecret ? "••••••••••••" : "Enter Key Secret"}
+                  value={cfgForm.razorpayKeySecret}
+                  disabled={!cfgForm.razorpayEnabled}
+                  onChange={(e) => setCfgForm((p) => ({ ...p, razorpayKeySecret: e.target.value }))}
+                />
+              </div>
+              <div>
+                <label className="form-label">
+                  {cfgForm.hasRazorpayWebhookSecret ? "Webhook Secret (Saved)" : "Razorpay Webhook Secret"}
+                </label>
+                <input
+                  type="password"
+                  className="form-input"
+                  placeholder={cfgForm.hasRazorpayWebhookSecret ? "••••••••••••" : "From Razorpay Webhooks"}
+                  value={cfgForm.razorpayWebhookSecret}
+                  disabled={!cfgForm.razorpayEnabled}
+                  onChange={(e) => setCfgForm((p) => ({ ...p, razorpayWebhookSecret: e.target.value }))}
+                />
+              </div>
+              <div>
+                <label className="form-label">Deposit Bank Ledger</label>
+                <select
+                  className="form-input"
+                  value={cfgForm.razorpayLedgerId}
+                  disabled={!cfgForm.razorpayEnabled}
+                  onChange={(e) => setCfgForm((p) => ({ ...p, razorpayLedgerId: e.target.value }))}
+                >
+                  <option value="">Auto-select first active Bank ledger</option>
+                  {(data.bankLedgers || []).map((l) => (
+                    <option key={l._id} value={l._id}>
+                      {l.code} · {l.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            <p style={{ margin: "6px 0 0", fontSize: 11, color: "var(--text-secondary)" }}>
+              Webhook URL for auto-marking invoices paid: <code>https://truebillapi.trustiqtech.com/api/webhooks/razorpay</code>
+            </p>
+          </div>
           <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
             <Button variant="secondary" onClick={() => setShowConfig(false)}>
               Cancel
@@ -336,6 +434,64 @@ export default function PaymentReminders() {
                         >
                           UPI QR
                         </Button>
+                        {inv.paymentLink?.shortUrl ? (
+                          <>
+                            <Button
+                              variant="secondary"
+                              size="small"
+                              icon={Copy}
+                              onClick={() => {
+                                navigator.clipboard?.writeText(inv.paymentLink.shortUrl);
+                                toast.success("Payment link copied");
+                              }}
+                            >
+                              Copy Link
+                            </Button>
+                            <Button
+                              variant="secondary"
+                              size="small"
+                              icon={RefreshCw}
+                              loading={busyKey === `${inv._id}-sync`}
+                              onClick={async () => {
+                                try {
+                                  setBusyKey(`${inv._id}-sync`);
+                                  const res = await paymentReminderApi.syncPaymentLink(inv._id);
+                                  toast.success(res?.data?.message || "Payment status checked");
+                                  await loadDashboard();
+                                } catch (err) {
+                                  toast.error(err?.response?.data?.message || "Sync failed");
+                                } finally {
+                                  setBusyKey("");
+                                }
+                              }}
+                            >
+                              Sync Paid
+                            </Button>
+                          </>
+                        ) : data.config?.razorpay?.enabled ? (
+                          <Button
+                            variant="secondary"
+                            size="small"
+                            icon={CreditCard}
+                            loading={busyKey === `${inv._id}-link`}
+                            onClick={async () => {
+                              try {
+                                setBusyKey(`${inv._id}-link`);
+                                const res = await paymentReminderApi.createPaymentLink(inv._id);
+                                const url = res?.data?.paymentLink?.shortUrl;
+                                if (url) navigator.clipboard?.writeText(url);
+                                toast.success("Razorpay link created & copied!");
+                                await loadDashboard();
+                              } catch (err) {
+                                toast.error(err?.response?.data?.message || "Failed to create payment link");
+                              } finally {
+                                setBusyKey("");
+                              }
+                            }}
+                          >
+                            Pay Link
+                          </Button>
+                        ) : null}
                       </div>
                     </td>
                   </tr>

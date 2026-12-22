@@ -38,7 +38,7 @@ import StatusField from "../../../components/common/StatusField/StatusField";
 
 import api from "../../../services/api";
 import salesInvoiceApi from "../../../services/modules/salesInvoiceApi";
-import { priceListApi } from "../../../services/modules/enterpriseApi";
+import { priceListApi, paymentReminderApi } from "../../../services/modules/enterpriseApi";
 
 import EwayBillPanel from "./EwayBillPanel";
 import EInvoicePanel from "./EInvoicePanel";
@@ -173,6 +173,9 @@ const initialForm = () => {
     dueDate: today,
     paymentTerms: "Due on Receipt",
     taxMode: "NONE",
+    currency: "INR",
+    exchangeRate: "1",
+    redeemLoyaltyPoints: "",
     updateStock: false,
     notes: "",
   };
@@ -220,6 +223,9 @@ const toInvoiceForm = (record) => ({
   paymentTerms:
     record.paymentTerms || "Due on Receipt",
   taxMode: record.taxMode,
+  currency: record.currency || "INR",
+  exchangeRate: String(record.exchangeRate ?? 1),
+  redeemLoyaltyPoints: record.loyaltyPointsRedeemed ? String(record.loyaltyPointsRedeemed) : "",
   updateStock: Boolean(record.updateStock),
   notes: record.notes || "",
 });
@@ -620,6 +626,18 @@ function SalesInvoiceForm({
 }) {
   const navigate = useNavigate();
   const keyboardOpen = useKeyboardOpen();
+
+  const razorpayEnabled = useMemo(() => {
+    try {
+      const raw =
+        localStorage.getItem("tenant") ||
+        sessionStorage.getItem("selectedTenant");
+      const parsed = raw ? JSON.parse(raw) : null;
+      return Boolean(parsed?.razorpaySettings?.enabled);
+    } catch {
+      return false;
+    }
+  }, []);
 
   const viewing = mode === "view";
   const editing = mode === "edit";
@@ -1870,6 +1888,14 @@ function SalesInvoiceForm({
             form.paymentTerms.trim(),
           taxMode:
             form.taxMode,
+          currency:
+            form.currency || "INR",
+          exchangeRate:
+            (form.currency || "INR") === "INR"
+              ? 1
+              : Math.max(0.0001, Number(form.exchangeRate) || 1),
+          redeemLoyaltyPoints:
+            Math.max(0, Math.floor(Number(form.redeemLoyaltyPoints || 0))),
           updateStock:
             form.updateStock,
 
@@ -2272,6 +2298,46 @@ function SalesInvoiceForm({
           <PrintDocument invoice={invoice} kind="invoice" label="Print" />
           <ShareInvoiceButton row={invoice} docType="invoice" />
         </>
+      )}
+
+      {invoice?.status === "POSTED" && Number(invoice?.outstandingAmountPaise || 0) > 0 && (
+        invoice.paymentLink?.shortUrl ? (
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={async () => {
+              try {
+                await navigator.clipboard?.writeText(invoice.paymentLink.shortUrl);
+                const res = await paymentReminderApi.syncPaymentLink(invoice._id);
+                if (res?.data?.invoice) applyInvoice(res.data.invoice);
+                toast.success(res?.data?.receipt ? res.data.message : "Pay link copied & status synced");
+              } catch (err) {
+                toast.success("Payment link copied");
+              }
+            }}
+          >
+            Copy / Sync Pay Link
+          </Button>
+        ) : razorpayEnabled ? (
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={async () => {
+              try {
+                const res = await paymentReminderApi.createPaymentLink(invoice._id);
+                if (res?.data?.invoice) applyInvoice(res.data.invoice);
+                if (res?.data?.paymentLink?.shortUrl) {
+                  await navigator.clipboard?.writeText(res.data.paymentLink.shortUrl);
+                }
+                toast.success("Razorpay link created & copied!");
+              } catch (err) {
+                toast.error(err?.response?.data?.message || "Enable Razorpay (Optional) in Company Settings");
+              }
+            }}
+          >
+            Create Pay Link
+          </Button>
+        ) : null
       )}
     </>
   ) : (
@@ -2876,6 +2942,12 @@ function SalesInvoiceForm({
                             "Not provided"}
                         </p>
                       )}
+                      {Number(selectedCustomer.loyaltyPoints || 0) > 0 && (
+                        <p>
+                          <span>Loyalty Points:</span>{" "}
+                          <strong>{selectedCustomer.loyaltyPoints} pts</strong>
+                        </p>
+                      )}
                     </div>
                   </div>
                 )}
@@ -2956,6 +3028,59 @@ function SalesInvoiceForm({
                     maxLength={100}
                     required
                   />
+
+                  <div className="form-field">
+                    <label htmlFor="invoiceCurrency" className="form-label">
+                      Currency
+                    </label>
+                    <select
+                      id="invoiceCurrency"
+                      name="currency"
+                      className="form-select"
+                      disabled={orderFieldsLocked}
+                      value={form.currency || "INR"}
+                      onChange={(e) => {
+                        const cur = e.target.value;
+                        setForm((prev) => ({
+                          ...prev,
+                          currency: cur,
+                          exchangeRate: cur === "INR" ? "1" : (prev.exchangeRate === "1" ? "85" : prev.exchangeRate),
+                        }));
+                      }}
+                    >
+                      {["INR", "USD", "EUR", "GBP", "AED", "SGD", "AUD", "CAD"].map((c) => (
+                        <option key={c} value={c}>
+                          {c}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {(form.currency || "INR") !== "INR" && (
+                    <Input
+                      label={`1 ${form.currency} = ₹`}
+                      name="exchangeRate"
+                      type="number"
+                      min="0.0001"
+                      step="0.01"
+                      readOnly={orderFieldsLocked}
+                      value={form.exchangeRate}
+                      onChange={handleFieldChange}
+                    />
+                  )}
+
+                  {!fixedLines && Number(selectedCustomer?.loyaltyPoints || 0) > 0 && (
+                    <Input
+                      label={`Redeem Loyalty (${selectedCustomer.loyaltyPoints} pts avail)`}
+                      name="redeemLoyaltyPoints"
+                      type="number"
+                      min="0"
+                      max={selectedCustomer.loyaltyPoints}
+                      step="1"
+                      value={form.redeemLoyaltyPoints}
+                      onChange={handleFieldChange}
+                    />
+                  )}
 
                   <div className="si-static-picker">
                     <EntitySearchPicker
@@ -3657,6 +3782,26 @@ function SalesInvoiceForm({
                     )}
                   </strong>
                 </div>
+
+                {(form.currency || "INR") !== "INR" && Number(form.exchangeRate) > 0 && (
+                  <div className="doc-summary-row">
+                    <span>{form.currency} Equivalent (@ ₹{form.exchangeRate})</span>
+                    <strong>
+                      {form.currency}{" "}
+                      {((totals.total / 100) / Number(form.exchangeRate)).toLocaleString("en-US", {
+                        minimumFractionDigits: 2,
+                        maximumFractionDigits: 2,
+                      })}
+                    </strong>
+                  </div>
+                )}
+
+                {viewing && Number(invoice?.loyaltyPointsEarned || 0) > 0 && (
+                  <div className="doc-summary-row">
+                    <span>Loyalty Points Earned</span>
+                    <strong>+{invoice.loyaltyPointsEarned} pts</strong>
+                  </div>
+                )}
 
                 {viewing &&
                   invoice?.status ===

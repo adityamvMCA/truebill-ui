@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
-import { CheckCircle2, Download, FileCode2, QrCode, XCircle } from "lucide-react";
+import { CheckCircle2, Download, FileCode2, QrCode, XCircle, Zap } from "lucide-react";
 import toast from "react-hot-toast";
 import Button from "../../../components/common/Form/Button";
 import salesInvoiceApi from "../../../services/modules/salesInvoiceApi";
@@ -26,6 +26,21 @@ export default function EInvoicePanel({ invoice, disabled = false, onUpdated }) 
   if (!invoice || invoice.status !== "POSTED") {
     return null;
   }
+
+  const handleGenerateGsp = async () => {
+    try {
+      setBusy(true);
+      const res = await salesInvoiceApi.generateEInvoiceGsp(invoice.invoiceNumber);
+      if (res?.data?.invoice && onUpdated) {
+        onUpdated(res.data.invoice);
+      }
+      toast.success(res?.data?.message || "IRN generated via GSP");
+    } catch (err) {
+      toast.error(err?.response?.data?.message || "Failed to generate IRN via GSP");
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const handleDownloadJson = async () => {
     try {
@@ -129,6 +144,18 @@ export default function EInvoicePanel({ invoice, disabled = false, onUpdated }) 
                 ? "IRN Cancelled"
                 : "Pending IRN"}
           </span>
+
+          {status !== "GENERATED" && (
+            <Button
+              variant="primary"
+              icon={Zap}
+              onClick={handleGenerateGsp}
+              loading={busy}
+              disabled={disabled}
+            >
+              1-Click Generate IRN (GSP)
+            </Button>
+          )}
 
           <Button
             variant="secondary"
