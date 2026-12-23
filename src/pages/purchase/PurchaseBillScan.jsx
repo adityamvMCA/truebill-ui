@@ -26,6 +26,11 @@ import Button from "../../components/common/Form/Button";
 
 import EntitySearchPicker from "../../components/common/EntitySearchPicker/EntitySearchPicker";
 import useKeyboardOpen from "../../hooks/useKeyboardOpen";
+import TdsFields, {
+  emptyTds,
+  buildTdsPayload,
+  validateTds,
+} from "../accounting/tds/TdsFields";
 
 import {
   GST_RATES,
@@ -47,15 +52,32 @@ import "./PurchaseBillScan.css";
 const supplierApi = api.suppliers || api.supplier;
 const productApi = api.products || api.product;
 
-const MAX_FILES = 6;
+const MAX_FILES = 10;
 const MAX_MB = 12;
 
 const ALLOWED_EXTENSIONS = [
-  "pdf", "doc", "docx", "xlsx", "csv", "txt",
-  "jpg", "jpeg", "png", "webp", "bmp", "tif", "tiff",
+  "pdf", "doc", "docx", "xlsx", "xls", "csv", "tsv", "txt",
+  "json", "xml", "html", "htm", "rtf", "eml", "md",
+  "jpg", "jpeg", "png", "webp", "heic", "heif", "avif", "gif", "bmp", "tif", "tiff", "svg",
 ];
 
 const ACCEPT = `${ALLOWED_EXTENSIONS.map((e) => `.${e}`).join(",")},image/*,application/pdf`;
+
+const BILL_TYPE_OPTIONS = [
+  { value: "TAX_INVOICE", label: "Tax Invoice (GST)" },
+  { value: "BILL_OF_SUPPLY", label: "Bill of Supply / Composition" },
+  { value: "CASH_MEMO", label: "Cash Memo / Petty Cash" },
+  { value: "SERVICE_BILL", label: "Service / AMC Bill" },
+  { value: "UTILITY_BILL", label: "Utility / Rent / Telecom" },
+  { value: "RETAIL_RECEIPT", label: "Retail / POS Receipt" },
+  { value: "DEBIT_NOTE", label: "Debit Note" },
+  { value: "OTHER", label: "Other Purchase Bill" },
+];
+
+const SUPPLIER_TYPE_OPTIONS = [
+  { value: "Business", label: "Business" },
+  { value: "Individual", label: "Individual" },
+];
 
 const UNIT_OPTIONS = [
   "NOS", "PCS", "BOX", "BAG", "PACK", "SET", "KG", "GRAM", "TON", "LITRE",
@@ -206,18 +228,26 @@ const blankItem = () => ({
   gstRate: 0,
   productGstRate: 0,
   taxCreditEligible: false,
+  salePrice: "",
+  mrp: "",
+  barcode: "",
+  category: "",
+  brand: "",
   flags: [],
 });
 
 const emptySupplier = () => ({
   supplierName: "",
+  supplierType: "Business",
   gstNo: "",
+  pan: "",
   phone: "",
   email: "",
   billingAddress: "",
   city: "",
   state: "",
   pincode: "",
+  creditDays: "0",
 });
 
 /* ------------------------------------------------------------------ */
@@ -245,9 +275,19 @@ function PurchaseBillScan() {
     paymentTerms: "Due on Receipt",
     taxMode: "NONE",
     updateStock: false,
+    billType: "TAX_INVOICE",
+    poNumber: "",
+    challanNumber: "",
+    ewayBillNumber: "",
+    vehicleNumber: "",
+    placeOfSupply: "",
+    reverseCharge: false,
+    roundOff: "",
     notes: "",
   });
 
+  const [tds, setTds] = useState(emptyTds);
+  const [tdsPreview, setTdsPreview] = useState(null);
   const [items, setItems] = useState([]);
   const [errors, setErrors] = useState([]);
   const [saving, setSaving] = useState(false);
@@ -380,24 +420,51 @@ function PurchaseBillScan() {
 
     setNewSupplier({
       supplierName: data.supplier?.name || "",
+      supplierType: data.supplier?.supplierType === "Individual" ? "Individual" : "Business",
       gstNo: data.supplier?.gstin || "",
+      pan: data.supplier?.pan || (data.supplier?.gstin ? data.supplier.gstin.slice(2, 12) : ""),
       phone: data.supplier?.phone || "",
       email: data.supplier?.email || "",
       billingAddress: data.supplier?.address || "",
       city: data.supplier?.city || "",
       state: data.supplier?.state || "",
       pincode: data.supplier?.pincode || "",
+      creditDays: String(data.supplier?.creditDays || autoSupplier?.creditDays || 0),
     });
 
     setForm({
       supplierInvoiceNumber: data.invoice?.number || "",
       billDate,
-      dueDate: data.invoice?.dueDate || addDays(billDate, autoSupplier?.creditDays || 0),
+      dueDate:
+        data.invoice?.dueDate ||
+        addDays(billDate, data.supplier?.creditDays || autoSupplier?.creditDays || 0),
       paymentTerms: data.invoice?.paymentTerms || autoSupplier?.paymentTerms || "Due on Receipt",
       taxMode: data.taxMode || "NONE",
       updateStock: false,
+      billType: data.invoice?.billType || (data.supplier?.gstin ? "TAX_INVOICE" : "OTHER"),
+      poNumber: data.invoice?.poNumber || "",
+      challanNumber: data.invoice?.challanNumber || "",
+      ewayBillNumber: data.invoice?.ewayBillNumber || "",
+      vehicleNumber: data.invoice?.vehicleNumber || "",
+      placeOfSupply: data.invoice?.placeOfSupply || data.supplier?.state || "",
+      reverseCharge: Boolean(data.invoice?.reverseCharge),
+      roundOff:
+        data.totals?.roundOff !== null && data.totals?.roundOff !== undefined
+          ? String(data.totals.roundOff)
+          : "",
       notes: data.notes || "",
     });
+
+    setTds({
+      ...emptyTds(),
+      deducteeType: data.supplier?.supplierType === "Individual" ? "INDIVIDUAL" : "COMPANY",
+      pan:
+        autoSupplier?.pan ||
+        (autoSupplier?.gstNo ? autoSupplier.gstNo.slice(2, 12) : "") ||
+        data.supplier?.pan ||
+        (data.supplier?.gstin ? data.supplier.gstin.slice(2, 12) : ""),
+    });
+    setTdsPreview(null);
 
     setItems(
       (data.items || []).map((item) => {
@@ -419,6 +486,11 @@ function PurchaseBillScan() {
           discountPercent: String(item.discountPercent),
           gstRate: data.taxMode === "NONE" ? 0 : Number(item.gstRate) || 0,
           productGstRate: Number(item.gstRate) || 0,
+          salePrice: item.salePrice !== null && item.salePrice !== undefined ? String(item.salePrice) : "",
+          mrp: item.mrp !== null && item.mrp !== undefined ? String(item.mrp) : "",
+          barcode: item.barcode || "",
+          category: item.category || "",
+          brand: item.brand || "",
           flags: item.flags || [],
         };
       }),
@@ -511,6 +583,77 @@ function PurchaseBillScan() {
 
     // Input credit needs a supplier GSTIN; reset when the supplier changes.
     setItems((previous) => previous.map((item) => ({ ...item, taxCreditEligible: false })));
+    setTds((previous) => ({
+      ...previous,
+      pan: record.pan || (record.gstNo ? record.gstNo.slice(2, 12) : previous.pan),
+    }));
+    setErrors([]);
+  };
+
+  const hasDuplicateProducts = useMemo(() => {
+    const keys = new Set();
+    for (const item of items) {
+      const k =
+        item.mode === "EXISTING" && item.productId
+          ? `E:${item.productId}`
+          : item.mode === "NEW" && item.newName.trim()
+            ? `N:${item.newName.trim().toLowerCase()}`
+            : "";
+      if (!k) continue;
+      if (keys.has(k)) return true;
+      keys.add(k);
+    }
+    return false;
+  }, [items]);
+
+  const mergeDuplicateLines = () => {
+    const merged = [];
+    const indexByKey = new Map();
+
+    for (const item of items) {
+      const k =
+        item.mode === "EXISTING" && item.productId
+          ? `E:${item.productId}`
+          : item.mode === "NEW" && item.newName.trim()
+            ? `N:${item.newName.trim().toLowerCase()}`
+            : "";
+      if (!k || !indexByKey.has(k)) {
+        if (k) indexByKey.set(k, merged.length);
+        merged.push(item);
+        continue;
+      }
+
+      const idx = indexByKey.get(k);
+      const first = merged[idx];
+      const q1 = Number(first.quantity) || 0;
+      const q2 = Number(item.quantity) || 0;
+      const totalQty = roundTo(q1 + q2, 3);
+      const v1 = q1 * (Number(first.unitRate) || 0);
+      const v2 = q2 * (Number(item.unitRate) || 0);
+      const avgRate = totalQty > 0 ? roundTo((v1 + v2) / totalQty, 2) : Number(first.unitRate) || 0;
+
+      merged[idx] = {
+        ...first,
+        quantity: String(totalQty || 1),
+        unitRate: String(avgRate),
+        description:
+          first.description && item.description && first.description !== item.description
+            ? `${first.description}; ${item.description}`.slice(0, 200)
+            : first.description || item.description,
+      };
+    }
+
+    setItems(merged);
+    toast.success("Merged duplicate product lines");
+  };
+
+  const generateCashRef = () => {
+    const compactDate = (form.billDate || localDate()).replace(/-/g, "");
+    const suffix = String(Date.now()).slice(-4);
+    setForm((prev) => ({
+      ...prev,
+      supplierInvoiceNumber: `BILL-${compactDate}-${suffix}`,
+    }));
     setErrors([]);
   };
 
@@ -645,11 +788,18 @@ function PurchaseBillScan() {
 
     if (totals.total <= 0) messages.push("A purchase bill must have a positive total.");
 
+    const tdsErr = validateTds(tds);
+    if (tdsErr) messages.push(tdsErr);
+
     return messages;
   };
 
   const buildPayload = () => {
     const taxed = form.taxMode !== "NONE";
+    const parsedRoundOff =
+      form.roundOff !== "" && Number.isFinite(Number(form.roundOff))
+        ? Number(form.roundOff)
+        : null;
 
     return {
       supplier:
@@ -658,11 +808,18 @@ function PurchaseBillScan() {
           : {
               mode: "NEW",
               data: {
-                ...Object.fromEntries(
-                  Object.entries(newSupplier).map(([key, value]) => [key, String(value).trim()]),
-                ),
+                supplierName: newSupplier.supplierName.trim(),
+                supplierType: newSupplier.supplierType === "Individual" ? "Individual" : "Business",
                 gstNo: newSupplier.gstNo.trim().toUpperCase(),
+                pan: (newSupplier.pan || "").trim().toUpperCase(),
+                phone: newSupplier.phone.trim(),
+                email: newSupplier.email.trim(),
+                billingAddress: newSupplier.billingAddress.trim(),
+                city: newSupplier.city.trim(),
+                state: newSupplier.state.trim(),
+                pincode: newSupplier.pincode.trim(),
                 paymentTerms: form.paymentTerms.trim() || "Due on Receipt",
+                creditDays: Math.min(Math.max(Number(newSupplier.creditDays) || 0, 0), 365),
               },
             },
 
@@ -672,6 +829,15 @@ function PurchaseBillScan() {
       paymentTerms: form.paymentTerms.trim() || "Due on Receipt",
       taxMode: form.taxMode,
       updateStock: form.updateStock,
+      billType: form.billType || undefined,
+      poNumber: form.poNumber.trim() || undefined,
+      challanNumber: form.challanNumber.trim() || undefined,
+      ewayBillNumber: form.ewayBillNumber.trim() || undefined,
+      vehicleNumber: form.vehicleNumber.trim().toUpperCase() || undefined,
+      placeOfSupply: form.placeOfSupply.trim() || undefined,
+      reverseCharge: Boolean(form.reverseCharge),
+      roundOff: parsedRoundOff,
+      tds: buildTdsPayload(tds),
       notes: form.notes.trim() || null,
 
       items: items.map((item) => ({
@@ -686,6 +852,17 @@ function PurchaseBillScan() {
                   type: item.productType,
                   hsnSacCode: item.hsnSacCode.trim().toUpperCase(),
                   gstRate: Number(item.productGstRate) || 0,
+                  salePrice:
+                    item.salePrice !== "" && Number(item.salePrice) >= 0
+                      ? roundTo(item.salePrice, 2)
+                      : 0,
+                  mrp:
+                    item.mrp !== "" && Number(item.mrp) >= 0
+                      ? roundTo(item.mrp, 2)
+                      : null,
+                  barcode: item.barcode.trim(),
+                  category: item.category.trim(),
+                  brand: item.brand.trim(),
                 },
               },
         quantity: roundTo(item.quantity, 3),
@@ -827,10 +1004,10 @@ function PurchaseBillScan() {
                 }}
               >
                 <ScanLine size={36} />
-                <h2>Upload or capture a purchase bill</h2>
+                <h2>Upload or capture any purchase bill</h2>
                 <p>
-                  PDF, Word, Excel, CSV, text, or photos (JPG, PNG, WebP). Up to {MAX_FILES} files,{" "}
-                  {MAX_MB} MB each. Several photos can be pages of the same bill.
+                  PDF, Word, Excel (.xlsx/.xls), CSV, E-Invoice JSON/XML, HTML, Text, or Photos (JPG, PNG, WebP,
+                  HEIC). Up to {MAX_FILES} files, {MAX_MB} MB each.
                 </p>
 
                 <div className="scan-drop-actions">
@@ -1056,13 +1233,39 @@ function PurchaseBillScan() {
                   ) : (
                     <div className="doc-fields-grid">
                       <Input label="Supplier Name" name="supplierName" autoComplete={NO_AUTOFILL} value={newSupplier.supplierName} onChange={handleSupplierField} maxLength={150} required />
+                      <Select
+                        label="Supplier Type"
+                        name="supplierType"
+                        value={newSupplier.supplierType}
+                        options={SUPPLIER_TYPE_OPTIONS}
+                        onChange={handleSupplierField}
+                      />
                       <Input label="GSTIN" name="gstNo" autoComplete={NO_AUTOFILL} value={newSupplier.gstNo} onChange={handleSupplierField} maxLength={15} />
+                      <Input label="PAN" name="pan" autoComplete={NO_AUTOFILL} value={newSupplier.pan} onChange={handleSupplierField} maxLength={10} placeholder="Auto from GSTIN" />
                       <Input label="Phone" name="phone" autoComplete={NO_AUTOFILL} value={newSupplier.phone} onChange={handleSupplierField} maxLength={20} />
                       <Input label="Email" name="email" autoComplete={NO_AUTOFILL} value={newSupplier.email} onChange={handleSupplierField} maxLength={120} />
                       <Input label="Address" name="billingAddress" autoComplete={NO_AUTOFILL} value={newSupplier.billingAddress} onChange={handleSupplierField} maxLength={300} />
                       <Input label="City" name="city" autoComplete={NO_AUTOFILL} value={newSupplier.city} onChange={handleSupplierField} maxLength={80} />
                       <Input label="State" name="state" autoComplete={NO_AUTOFILL} value={newSupplier.state} onChange={handleSupplierField} maxLength={80} />
                       <Input label="Pincode" name="pincode" autoComplete={NO_AUTOFILL} value={newSupplier.pincode} onChange={handleSupplierField} maxLength={10} />
+                      <Input
+                        label="Credit Days"
+                        name="creditDays"
+                        type="number"
+                        min="0"
+                        max="365"
+                        value={newSupplier.creditDays}
+                        onChange={(e) => {
+                          const days = e.target.value;
+                          setNewSupplier((prev) => ({ ...prev, creditDays: days }));
+                          if (form.billDate && Number(days) >= 0) {
+                            setForm((prev) => ({
+                              ...prev,
+                              dueDate: addDays(prev.billDate, Number(days) || 0),
+                            }));
+                          }
+                        }}
+                      />
                     </div>
                   )}
 
@@ -1078,15 +1281,25 @@ function PurchaseBillScan() {
                   <div className="doc-fields-grid">
                     <Input label="Bill Number" name="billNumber" value="Generated after creation" readOnly />
 
-                    <Input
-                      label="Supplier Invoice No."
-                      name="supplierInvoiceNumber"
-                      autoComplete={NO_AUTOFILL}
-                      value={form.supplierInvoiceNumber}
-                      onChange={handleFieldChange}
-                      maxLength={100}
-                      required
-                    />
+                    <Select label="Bill Type" name="billType" value={form.billType} options={BILL_TYPE_OPTIONS} onChange={handleFieldChange} />
+
+                    <div>
+                      <Input
+                        label="Supplier Invoice No."
+                        name="supplierInvoiceNumber"
+                        autoComplete={NO_AUTOFILL}
+                        value={form.supplierInvoiceNumber}
+                        onChange={handleFieldChange}
+                        maxLength={100}
+                        placeholder="Invoice / Bill / Cash Memo No."
+                        required
+                      />
+                      {!form.supplierInvoiceNumber.trim() && (
+                        <button type="button" className="scan-link" style={{ marginTop: 4 }} onClick={generateCashRef}>
+                          No invoice # on bill? Generate ref
+                        </button>
+                      )}
+                    </div>
 
                     <Input label="Bill Date" name="billDate" type="date" value={form.billDate} onChange={handleFieldChange} required />
 
@@ -1095,7 +1308,29 @@ function PurchaseBillScan() {
                     <Input label="Payment Terms" name="paymentTerms" autoComplete={NO_AUTOFILL} value={form.paymentTerms} onChange={handleFieldChange} maxLength={100} />
 
                     <Select label="Tax Treatment" name="taxMode" value={form.taxMode} options={TAX_OPTIONS} onChange={handleTaxModeChange} />
+
+                    <Input label="Place of Supply" name="placeOfSupply" autoComplete={NO_AUTOFILL} value={form.placeOfSupply} onChange={handleFieldChange} maxLength={100} placeholder="State" />
+
+                    <Input label="PO Reference No." name="poNumber" autoComplete={NO_AUTOFILL} value={form.poNumber} onChange={handleFieldChange} maxLength={100} />
+
+                    <Input label="Challan / LR No." name="challanNumber" autoComplete={NO_AUTOFILL} value={form.challanNumber} onChange={handleFieldChange} maxLength={100} />
+
+                    <Input label="E-Way Bill No." name="ewayBillNumber" autoComplete={NO_AUTOFILL} value={form.ewayBillNumber} onChange={handleFieldChange} maxLength={60} />
+
+                    <Input label="Vehicle No." name="vehicleNumber" autoComplete={NO_AUTOFILL} value={form.vehicleNumber} onChange={handleFieldChange} maxLength={40} />
                   </div>
+
+                  <label className="doc-check">
+                    <input
+                      type="checkbox"
+                      checked={form.reverseCharge}
+                      onChange={(event) => setForm((previous) => ({ ...previous, reverseCharge: event.target.checked }))}
+                    />
+                    <span>
+                      Reverse Charge (RCM) Applicable
+                      <small>Enable if this supplier bill falls under GST Reverse Charge Mechanism.</small>
+                    </span>
+                  </label>
 
                   <label className="doc-check">
                     <input
@@ -1194,6 +1429,64 @@ function PurchaseBillScan() {
                                     onChange={(event) => patchItem(item.rowId, { productType: event.target.value })}
                                   />
                                 </div>
+
+                                <div className="scan-inline">
+                                  <Input
+                                    name={`salePrice-${item.rowId}`}
+                                    aria-label={`Sale Price ${index + 1}`}
+                                    type="number"
+                                    inputMode="decimal"
+                                    min="0"
+                                    step="0.01"
+                                    placeholder="Sale Price (₹)"
+                                    value={item.salePrice}
+                                    onChange={(event) => patchItem(item.rowId, { salePrice: event.target.value })}
+                                  />
+
+                                  <Input
+                                    name={`mrp-${item.rowId}`}
+                                    aria-label={`MRP ${index + 1}`}
+                                    type="number"
+                                    inputMode="decimal"
+                                    min="0"
+                                    step="0.01"
+                                    placeholder="MRP (₹)"
+                                    value={item.mrp}
+                                    onChange={(event) => patchItem(item.rowId, { mrp: event.target.value })}
+                                  />
+                                </div>
+
+                                <div className="scan-inline">
+                                  <Input
+                                    name={`barcode-${item.rowId}`}
+                                    aria-label={`Barcode ${index + 1}`}
+                                    autoComplete={NO_AUTOFILL}
+                                    maxLength={64}
+                                    placeholder="Barcode"
+                                    value={item.barcode}
+                                    onChange={(event) => patchItem(item.rowId, { barcode: event.target.value })}
+                                  />
+
+                                  <Input
+                                    name={`category-${item.rowId}`}
+                                    aria-label={`Category ${index + 1}`}
+                                    autoComplete={NO_AUTOFILL}
+                                    maxLength={100}
+                                    placeholder="Category"
+                                    value={item.category}
+                                    onChange={(event) => patchItem(item.rowId, { category: event.target.value })}
+                                  />
+                                </div>
+
+                                <Input
+                                  name={`brand-${item.rowId}`}
+                                  aria-label={`Brand ${index + 1}`}
+                                  autoComplete={NO_AUTOFILL}
+                                  maxLength={100}
+                                  placeholder="Brand (optional)"
+                                  value={item.brand}
+                                  onChange={(event) => patchItem(item.rowId, { brand: event.target.value })}
+                                />
 
                                 <small className="doc-item-meta">A new product will be created on save</small>
                               </div>
@@ -1312,6 +1605,12 @@ function PurchaseBillScan() {
                     Add Item
                   </button>
 
+                  {hasDuplicateProducts && (
+                    <button type="button" className="scan-link" onClick={mergeDuplicateLines}>
+                      Merge duplicate product lines
+                    </button>
+                  )}
+
                   {form.taxMode !== "NONE" && supplierHasGstin && (
                     <button type="button" className="scan-link" onClick={markAllEligible}>
                       Mark all taxed items input-credit eligible
@@ -1333,9 +1632,17 @@ function PurchaseBillScan() {
                     placeholder="Supplier instructions or purchase notes..."
                   />
 
+                  <TdsFields
+                    supplierLedgerId={supplierMode === "EXISTING" ? supplierRecord?.ledgerId || "" : ""}
+                    baseAmountPaise={totals.taxable}
+                    date={form.billDate}
+                    value={tds}
+                    onChange={setTds}
+                    onPreview={setTdsPreview}
+                  />
+
                   <p className="doc-note">
-                    Payments are recorded separately through Supplier Payments. TDS can be handled from the normal
-                    Create Purchase Bill screen.
+                    Payments are recorded separately through Supplier Payments.
                   </p>
                 </div>
 
@@ -1353,9 +1660,16 @@ function PurchaseBillScan() {
                     </div>
                   ))}
 
+                  {tdsPreview?.tdsAmountPaise > 0 && (
+                    <div className="doc-summary-row">
+                      <span>Less: TDS ({tdsPreview.ratePercent}%)</span>
+                      <strong>-{formatPaise(tdsPreview.tdsAmountPaise)}</strong>
+                    </div>
+                  )}
+
                   <div className="doc-summary-total">
-                    <span>Total Amount:</span>
-                    <strong>{formatPaise(totals.total)}</strong>
+                    <span>{tdsPreview?.tdsAmountPaise > 0 ? "Net Payable:" : "Total Amount:"}</span>
+                    <strong>{formatPaise(Math.max(0, totals.total - (tdsPreview?.tdsAmountPaise || 0)))}</strong>
                   </div>
 
                   {typeof scannedTotal === "number" && (
