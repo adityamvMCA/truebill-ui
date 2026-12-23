@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 
 import routes from "../../../config/routes";
+import authApi from "../../../services/modules/auth.api";
 import "./AppTour.css";
 
 const TOUR_EVENT = "truebill:start-tour";
@@ -31,14 +32,28 @@ export function startAppTour() {
   }
 }
 
-const getUserTourKey = () => {
+const getStoredUser = () => {
   try {
     const raw = localStorage.getItem("user");
-    const u = raw ? JSON.parse(raw) : null;
-    const id = u?._id || u?.id || u?.userId || u?.email || "guest";
-    return `${STORAGE_PREFIX}:${id}`;
+    return raw ? JSON.parse(raw) : null;
   } catch {
-    return `${STORAGE_PREFIX}:guest`;
+    return null;
+  }
+};
+
+const getUserTourKey = () => {
+  const u = getStoredUser();
+  const id = u?._id || u?.id || u?.userId || u?.email || "guest";
+  return `${STORAGE_PREFIX}:${id}`;
+};
+
+const isTourDismissed = () => {
+  try {
+    const u = getStoredUser();
+    if (u?.tourCompleted) return true;
+    return localStorage.getItem(getUserTourKey()) === "1";
+  } catch {
+    return false;
   }
 };
 
@@ -167,12 +182,20 @@ export default function AppTour() {
   const [open, setOpen] = useState(false);
   const [stepIdx, setStepIdx] = useState(0);
   const [targetRect, setTargetRect] = useState(null);
+  const openedManuallyRef = useRef(false);
 
   const step = STEPS[stepIdx] || STEPS[0];
 
   const markDone = useCallback(() => {
     try {
       localStorage.setItem(getUserTourKey(), "1");
+      const u = getStoredUser();
+      if (u && !u.tourCompleted) {
+        localStorage.setItem("user", JSON.stringify({ ...u, tourCompleted: true }));
+      }
+      if (localStorage.getItem("token")) {
+        authApi.completeTour().catch(() => {});
+      }
     } catch {
       /* ignore */
     }
@@ -180,6 +203,7 @@ export default function AppTour() {
 
   const closeTour = useCallback(() => {
     markDone();
+    openedManuallyRef.current = false;
     setOpen(false);
   }, [markDone]);
 
@@ -187,21 +211,39 @@ export default function AppTour() {
   useEffect(() => {
     let timer;
     try {
-      if (!localStorage.getItem(getUserTourKey())) {
+      if (localStorage.getItem("token") && !isTourDismissed()) {
         timer = setTimeout(() => {
-          setStepIdx(0);
-          setOpen(true);
+          if (!isTourDismissed()) {
+            openedManuallyRef.current = false;
+            setStepIdx(0);
+            setOpen(true);
+          }
         }, 800);
       }
     } catch {
       /* ignore */
     }
-    return () => clearTimeout(timer);
+
+    const onUserChanged = () => {
+      if (isTourDismissed()) {
+        if (timer) clearTimeout(timer);
+        if (!openedManuallyRef.current) {
+          setOpen(false);
+        }
+      }
+    };
+
+    window.addEventListener("userChanged", onUserChanged);
+    return () => {
+      if (timer) clearTimeout(timer);
+      window.removeEventListener("userChanged", onUserChanged);
+    };
   }, []);
 
   // Manual replay via ? Help button or Profile menu
   useEffect(() => {
     const onStart = () => {
+      openedManuallyRef.current = true;
       setStepIdx(0);
       setOpen(true);
     };

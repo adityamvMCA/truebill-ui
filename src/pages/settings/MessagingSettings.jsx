@@ -694,7 +694,8 @@
 // export default MessagingSettings;
 
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import {
   MessageCircle,
@@ -727,20 +728,28 @@ import {
 
 import "./MessagingSettings.css";
 import documentApi from "../../services/modules/documentApi";
+import shareApi from "../../services/modules/shareApi";
 import { developerWhatsAppApi } from "../../services/modules/enterpriseApi";
 import useAuth from "../../hooks/useAuth";
 
-const PROVIDERS = [
+const BASE_PROVIDERS = [
   { value: "meta", label: "Meta WhatsApp Cloud API" },
   { value: "twilio", label: "Twilio" },
   { value: "gupshup", label: "Gupshup" },
   { value: "other", label: "Other provider" },
 ];
 
+const DEFAULT_PROVIDER_OPTION = {
+  value: "truebill_default",
+  label: "TrueBill Default API (.env)",
+};
+
 const PERIODS = [
   { key: "today", label: "Today" },
   { key: "7d", label: "7 days" },
   { key: "30d", label: "30 days" },
+  { key: "this_month", label: "This month" },
+  { key: "last_month", label: "Last month" },
   { key: "all", label: "All time" },
 ];
 
@@ -771,17 +780,23 @@ const csvCell = (value) => {
 const sameSettings = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 function MessagingSettings() {
+  const navigate = useNavigate();
   const { user } = useAuth();
   const isDeveloper = user?.platformRole === "developer";
-  const { settings: saved, log } = useMessagingStore();
+  const { settings: saved } = useMessagingStore();
 
   const [draft, setDraft] = useState(saved);
   const [period, setPeriod] = useState("30d");
   const [query, setQuery] = useState("");
   const [visible, setVisible] = useState(25);
+  const [serverStats, setServerStats] = useState(null);
+  const [messagingBilling, setMessagingBilling] = useState(null);
+  const [serverLogs, setServerLogs] = useState([]);
+  const [logsLoading, setLogsLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [tokenSaved, setTokenSaved] = useState(false);
   const [useDefaultNumber, setUseDefaultNumber] = useState(false);
+  const [savedUseDefaultNumber, setSavedUseDefaultNumber] = useState(false);
   const [whatsappEnabled, setWhatsappEnabled] = useState(true);
   const [savedWhatsappEnabled, setSavedWhatsappEnabled] = useState(true);
   const [moduleCatalog, setModuleCatalog] = useState([]);
@@ -808,15 +823,19 @@ function MessagingSettings() {
         const body = res?.data ?? res;
         const srv = body?.settings || {};
         setTokenSaved(Boolean(srv?.whatsapp?.hasToken));
-        const isDefault = Boolean(srv?.useDefaultNumber);
+        const isDefault = Boolean(srv?.useDefaultNumber || srv?.provider === "truebill_default");
         setUseDefaultNumber(isDefault);
-        if (isDefault && srv?.mode === "business" && saved?.mode !== "business") {
-          saveSettings({
-            ...saved,
-            mode: "business",
-            provider: srv.provider || "meta",
-            businessNumber: srv.businessNumber || saved.businessNumber || "",
-          });
+        setSavedUseDefaultNumber(isDefault);
+        if (srv?.mode === "business") {
+          const nextProvider = isDefault ? "truebill_default" : srv.provider || saved.provider || "meta";
+          if (saved?.mode !== "business" || saved?.provider !== nextProvider) {
+            saveSettings({
+              ...saved,
+              mode: "business",
+              provider: nextProvider,
+              businessNumber: srv.businessNumber || saved.businessNumber || "",
+            });
+          }
         }
         const waOn = srv.whatsappEnabled !== false;
         setWhatsappEnabled(waOn);
@@ -865,14 +884,27 @@ function MessagingSettings() {
           prev.map((t) => (String(t._id) === String(updated._id) ? { ...t, ...updated } : t)),
         );
         const activeTenantId =
-          sessionStorage.getItem("selectedTenantId") || user?.tenantId || "";
+          localStorage.getItem("selectedTenantId") ||
+          sessionStorage.getItem("selectedTenantId") ||
+          user?.tenant?.id ||
+          user?.tenantId ||
+          "";
         if (String(updated._id) === String(activeTenantId)) {
-          setUseDefaultNumber(Boolean(updated.useDefaultNumber));
-          if (updated.useDefaultNumber) {
+          const nextDefault = Boolean(updated.useDefaultNumber);
+          setUseDefaultNumber(nextDefault);
+          setSavedUseDefaultNumber(nextDefault);
+          const nextProvider = nextDefault ? "truebill_default" : "meta";
+          setDraft((d) => ({
+            ...d,
+            mode: nextDefault ? "business" : d.mode,
+            provider: nextProvider,
+            businessNumber: updated.businessNumber || d.businessNumber || "",
+          }));
+          if (nextDefault) {
             saveSettings({
               ...saved,
               mode: "business",
-              provider: "meta",
+              provider: nextProvider,
               businessNumber: updated.businessNumber || saved.businessNumber || "",
             });
           }
@@ -886,61 +918,95 @@ function MessagingSettings() {
     }
   };
 
+  const isDefaultProvider = Boolean(useDefaultNumber || draft.provider === "truebill_default");
+  const providerOptions = useMemo(
+    () =>
+      isDeveloper || isDefaultProvider
+        ? [DEFAULT_PROVIDER_OPTION, ...BASE_PROVIDERS]
+        : BASE_PROVIDERS,
+    [isDeveloper, isDefaultProvider],
+  );
+
   const hasChanges =
     !sameSettings(draft, saved) ||
+    useDefaultNumber !== savedUseDefaultNumber ||
     whatsappEnabled !== savedWhatsappEnabled ||
     JSON.stringify(moduleRules) !== JSON.stringify(savedModuleRules);
-  const isBusiness = saved.mode === "business";
+  const isBusiness = saved.mode === "business" || isDefaultProvider;
 
-  /* ---------------- Stats ---------------- */
+  /* ---------------- Server Usage & Sent Logs ---------------- */
 
-  const periodLog = useMemo(() => {
-    const start = periodStart(period);
-    return log.filter((entry) => !start || new Date(entry.at) >= start);
-  }, [log, period]);
+  const loadUsageAndLogs = useCallback(async () => {
+    setLogsLoading(true);
+    try {
+      const [statsRes, logsRes] = await Promise.all([
+        shareApi.stats(period),
+        shareApi.logs({
+          period,
+          limit: 100,
+          ...(query.trim() ? { search: query.trim() } : {}),
+        }),
+      ]);
+      if (statsRes?.data?.success) {
+        setServerStats(statsRes.data.data || null);
+        setMessagingBilling(statsRes.data.messagingBilling || null);
+      }
+      if (logsRes?.data?.success) {
+        setServerLogs(Array.isArray(logsRes.data.data) ? logsRes.data.data : []);
+      }
+    } catch {
+      /* ignore transient fetch errors */
+    } finally {
+      setLogsLoading(false);
+    }
+  }, [period, query]);
+
+  useEffect(() => {
+    loadUsageAndLogs();
+  }, [loadUsageAndLogs]);
 
   const stats = useMemo(() => {
-    const sent = periodLog.filter((e) => e.status === "sent");
-    const failed = periodLog.filter((e) => e.status === "failed");
-    const business = sent.filter((e) => e.mode === "business");
-    const spend = business.reduce((sum, e) => sum + (e.costPaise || 0), 0);
-
-    const byRow = {};
-    for (const entry of sent) {
-      const key = `${entry.channel}:${entry.kind}`;
-      byRow[key] ||= {
-        channel: entry.channel,
-        kind: entry.kind,
-        count: 0,
-        cost: 0,
-      };
-      byRow[key].count += 1;
-      byRow[key].cost += entry.costPaise || 0;
-    }
-
+    const s = serverStats || {};
     return {
-      total: sent.length,
-      whatsapp: sent.filter((e) => e.channel === "whatsapp").length,
-      email: sent.filter((e) => e.channel === "email").length,
-      failed: failed.length,
-      businessCount: business.length,
-      manualCount: sent.length - business.length,
-      spend,
-      average: business.length ? Math.round(spend / business.length) : 0,
-      rows: Object.values(byRow).sort((a, b) => b.count - a.count),
+      total: s.total || 0,
+      whatsapp: s.whatsapp || 0,
+      email: s.email || 0,
+      failed: s.failed || 0,
+      businessCount: s.businessCount || 0,
+      manualCount: s.manualCount || 0,
+      spend: s.spendPaise || 0,
+      average: s.averagePaise || 0,
+      rows: Array.isArray(s.breakdown)
+        ? s.breakdown.map((b) => ({
+            channel: b.channel,
+            kind: b.kind,
+            count: b.count,
+            cost: b.costPaise || 0,
+          }))
+        : [],
     };
-  }, [periodLog]);
+  }, [serverStats]);
 
-  const filteredLog = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return periodLog;
-    return periodLog.filter((e) =>
-      [e.customerName, e.customerCode, e.invoiceNumber, e.to]
-        .join(" ")
-        .toLowerCase()
-        .includes(q),
-    );
-  }, [periodLog, query]);
+  const showCostCols = isBusiness || stats.spend > 0 || stats.businessCount > 0;
+
+  const filteredLog = useMemo(
+    () =>
+      serverLogs.map((e) => ({
+        id: e._id || e.id,
+        at: e.createdAt || e.at,
+        customerName: e.customerName,
+        customerCode: e.customerCode,
+        invoiceNumber: e.invoiceNumber,
+        channel: e.channel,
+        kind: e.kind,
+        to: e.to,
+        mode: e.mode || "business",
+        status: e.status || "sent",
+        costPaise: e.costPaise || 0,
+        billed: Boolean(e.billedInPaymentId),
+      })),
+    [serverLogs],
+  );
 
   /* ---------------- Actions ---------------- */
 
@@ -977,7 +1043,7 @@ function MessagingSettings() {
       return;
     }
 
-    if (draft.mode === "business" && draft.provider === "meta" && !useDefaultNumber) {
+    if (draft.mode === "business" && draft.provider === "meta" && !isDefaultProvider) {
       if (!phoneId) {
         toast.error("Enter your WhatsApp Phone Number ID.");
         return;
@@ -995,11 +1061,17 @@ function MessagingSettings() {
       const res = await documentApi.saveMessagingSettings({
         ...draft,
         whatsappEnabled,
+        ...(isDeveloper ? { useDefaultNumber: isDefaultProvider } : {}),
         moduleRules,
-        whatsapp: { phoneNumberId: phoneId, accessToken: token },
+        whatsapp: isDefaultProvider ? {} : { phoneNumberId: phoneId, accessToken: token },
       });
 
       const updatedSrv = res?.data?.settings;
+      if (updatedSrv) {
+        const nextDef = Boolean(updatedSrv.useDefaultNumber || updatedSrv.provider === "truebill_default");
+        setUseDefaultNumber(nextDef);
+        setSavedUseDefaultNumber(nextDef);
+      }
       if (updatedSrv?.moduleRules) {
         setModuleRules(updatedSrv.moduleRules);
         setSavedModuleRules(updatedSrv.moduleRules);
@@ -1009,8 +1081,12 @@ function MessagingSettings() {
       setSavedWhatsappEnabled(whatsappEnabled);
 
       // Never store the token in the browser
-      saveSettings({ ...draft, whatsapp: { phoneNumberId: phoneId } });
-      if (token) setTokenSaved(true);
+      saveSettings({
+        ...draft,
+        provider: isDefaultProvider ? "truebill_default" : draft.provider,
+        whatsapp: isDefaultProvider ? {} : { phoneNumberId: phoneId },
+      });
+      if (!isDefaultProvider && token) setTokenSaved(true);
       toast.success("Messaging settings saved");
     } catch (error) {
       console.error(error);
@@ -1072,13 +1148,10 @@ function MessagingSettings() {
   };
 
   const handleClear = () => {
-    if (!log.length) return;
-    if (
-      window.confirm("Delete the entire sent-message history on this device?")
-    ) {
-      clearLog();
-      toast.success("History cleared");
-    }
+    clearLog();
+    setQuery("");
+    loadUsageAndLogs();
+    toast.success("Refreshed server message logs");
   };
 
   /* ---------------- Render ---------------- */
@@ -1241,11 +1314,16 @@ function MessagingSettings() {
                     <Select
                       label="Provider"
                       name="provider"
-                      value={draft.provider}
-                      onChange={(e) =>
-                        setDraft((d) => ({ ...d, provider: e.target.value }))
-                      }
-                      options={PROVIDERS}
+                      value={isDefaultProvider ? "truebill_default" : draft.provider}
+                      disabled={!isDeveloper && useDefaultNumber}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        if (isDeveloper) {
+                          setUseDefaultNumber(val === "truebill_default");
+                        }
+                        setDraft((d) => ({ ...d, provider: val }));
+                      }}
+                      options={providerOptions}
                     />
                   </div>
 
@@ -1267,7 +1345,7 @@ function MessagingSettings() {
                   </div>
                 </div>
 
-                {draft.provider === "meta" && (
+                {draft.provider === "meta" && !isDefaultProvider && (
                   <div className="settings-form-grid msg-business-grid">
                     <div className="msg-input">
                       <label htmlFor="wa-phone-id">
@@ -1309,8 +1387,8 @@ function MessagingSettings() {
                 <div className="msg-notice">
                   <AlertTriangle size={16} />
                   <span>
-                    {useDefaultNumber
-                      ? "Connected via TrueBill Default WhatsApp Number (enabled by Developer). Own Meta credentials are optional."
+                    {isDefaultProvider
+                      ? "Connected via TrueBill Default WhatsApp API (uses backend .env WHATSAPP_TOKEN & PHONE_NUMBER_ID). Own Meta credentials are not required."
                       : tokenSaved
                         ? "Connected. Messages are sent from your business account and the token is stored encrypted on the server."
                         : "Not connected yet. Enter the Phone Number ID and a permanent System User token from Meta, then save."}
@@ -1714,7 +1792,7 @@ function MessagingSettings() {
               </div>
             </div>
 
-            {isBusiness && (
+            {(showCostCols || true) && (
               <>
                 <div className="msg-stat msg-stat-spend">
                   <span className="msg-stat-icon msg-purple">
@@ -1759,6 +1837,42 @@ function MessagingSettings() {
             )}
           </div>
 
+          {messagingBilling && (
+            <div
+              style={{
+                marginTop: 14,
+                padding: "12px 16px",
+                borderRadius: 10,
+                background: messagingBilling.unbilledCompletedPaise > 0 ? "#eff6ff" : "#f8fafc",
+                border: `1px solid ${messagingBilling.unbilledCompletedPaise > 0 ? "#bfdbfe" : "#e2e8f0"}`,
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                flexWrap: "wrap",
+                gap: 12,
+              }}
+            >
+              <div style={{ fontSize: 13.5, color: "#1e293b" }}>
+                <strong>Monthly Billing Collection:</strong>{" "}
+                Completed month(s) due:{" "}
+                <strong style={{ color: "#1d4ed8" }}>
+                  {formatInr(messagingBilling.unbilledCompletedPaise)}
+                </strong>{" "}
+                · Current month ({messagingBilling.currentMonthLabel}) accruing:{" "}
+                <strong>{formatInr(messagingBilling.currentMonthPaise)}</strong>
+              </div>
+              <Button
+                type="button"
+                variant="secondary"
+                size="small"
+                onClick={() => navigate("/billing/renew")}
+              >
+                <IndianRupee size={14} />
+                View in Billing
+              </Button>
+            </div>
+          )}
+
           <h3 className="msg-subtitle">Breakdown</h3>
 
           {stats.rows.length ? (
@@ -1769,16 +1883,16 @@ function MessagingSettings() {
                     <th>Channel</th>
                     <th>Type</th>
                     <th className="msg-num">Count</th>
-                    {isBusiness && <th className="msg-num">Cost</th>}
+                    {showCostCols && <th className="msg-num">Cost</th>}
                   </tr>
                 </thead>
                 <tbody>
                   {stats.rows.map((row) => (
                     <tr key={`${row.channel}-${row.kind}`}>
-                      <td>{CHANNEL_LABELS[row.channel]}</td>
-                      <td>{KIND_LABELS[row.kind]}</td>
+                      <td>{CHANNEL_LABELS[row.channel] || row.channel}</td>
+                      <td>{KIND_LABELS[row.kind] || row.kind}</td>
                       <td className="msg-num">{row.count}</td>
-                      {isBusiness && (
+                      {showCostCols && (
                         <td className="msg-num">{formatInr(row.cost)}</td>
                       )}
                     </tr>
@@ -1799,7 +1913,7 @@ function MessagingSettings() {
             </div>
             <div className="msg-grow">
               <h2>Sent Messages</h2>
-              <p>Every message sent from the Share button on this device</p>
+              <p>All Business API &amp; recorded Share messages synced from server</p>
             </div>
 
             <div className="msg-log-actions">
@@ -1807,9 +1921,9 @@ function MessagingSettings() {
                 <Download size={16} />
                 Export
               </Button>
-              <Button type="button" variant="secondary" onClick={handleClear}>
-                <Trash2 size={16} />
-                Clear
+              <Button type="button" variant="secondary" onClick={handleClear} disabled={logsLoading}>
+                <RotateCcw size={16} />
+                {logsLoading ? "Loading..." : "Refresh"}
               </Button>
             </div>
           </div>
@@ -1841,34 +1955,54 @@ function MessagingSettings() {
                       <th>To</th>
                       <th>Mode</th>
                       <th>Status</th>
-                      {isBusiness && <th className="msg-num">Cost</th>}
+                      {showCostCols && <th className="msg-num">Cost</th>}
                     </tr>
                   </thead>
                   <tbody>
-                    {filteredLog.slice(0, visible).map((e) => (
-                      <tr key={e.id}>
-                        <td>{fmtDateTime(e.at)}</td>
-                        <td>
-                          <strong>{e.customerName || "N/A"}</strong>
-                          <small>{e.customerCode}</small>
-                        </td>
-                        <td>{e.invoiceNumber || "N/A"}</td>
-                        <td>{CHANNEL_LABELS[e.channel] || e.channel}</td>
-                        <td>{KIND_LABELS[e.kind] || e.kind}</td>
-                        <td>{e.to}</td>
-                        <td>
-                          {e.mode === "business" ? "Business API" : "Manual"}
-                        </td>
-                        <td>
-                          <span className={`msg-pill msg-pill-${e.status}`}>
-                            {e.status === "sent" ? "Sent" : "Failed"}
-                          </span>
-                        </td>
-                        {isBusiness && (
-                          <td className="msg-num">{formatInr(e.costPaise)}</td>
-                        )}
-                      </tr>
-                    ))}
+                    {filteredLog.slice(0, visible).map((e) => {
+                      const statusLabel =
+                        e.status === "read"
+                          ? "Read"
+                          : e.status === "delivered"
+                            ? "Delivered"
+                            : e.status === "sent"
+                              ? "Sent"
+                              : e.status === "queued"
+                                ? "Queued"
+                                : "Failed";
+                      const pillClass = e.status === "failed" ? "failed" : "sent";
+                      return (
+                        <tr key={e.id}>
+                          <td>{fmtDateTime(e.at)}</td>
+                          <td>
+                            <strong>{e.customerName || "N/A"}</strong>
+                            <small>{e.customerCode}</small>
+                          </td>
+                          <td>{e.invoiceNumber || "N/A"}</td>
+                          <td>{CHANNEL_LABELS[e.channel] || e.channel}</td>
+                          <td>{KIND_LABELS[e.kind] || e.kind}</td>
+                          <td>{e.to}</td>
+                          <td>
+                            {e.mode === "business" ? "Business API" : "Manual"}
+                          </td>
+                          <td>
+                            <span className={`msg-pill msg-pill-${pillClass}`}>
+                              {statusLabel}
+                            </span>
+                          </td>
+                          {showCostCols && (
+                            <td className="msg-num">
+                              {formatInr(e.costPaise)}
+                              {e.billed && (
+                                <small style={{ display: "block", color: "#16a34a" }}>
+                                  Billed
+                                </small>
+                              )}
+                            </td>
+                          )}
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -1890,10 +2024,7 @@ function MessagingSettings() {
           )}
 
           <p className="msg-muted msg-foot-note">
-            History is stored in this browser only (last 1,000 messages). Costs
-            are estimates from your rate card, so your provider's invoice is the
-            final figure. In Manual mode a message is logged when the app opens,
-            because the app cannot know whether you pressed send.
+            Messages and per-message costs are synced from the server. After each completed month, pending Business API message costs are collected and added to Billing.
           </p>
         </div>
       </div>

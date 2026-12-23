@@ -98,8 +98,9 @@ function Login() {
     localStorage.setItem("token", result.token);
     localStorage.setItem("user", JSON.stringify(result.user));
 
-    if (result.tenant) {
-      localStorage.setItem("tenant", JSON.stringify(result.tenant));
+    const resolvedTenant = result.tenant || result.user?.tenant || null;
+    if (resolvedTenant) {
+      localStorage.setItem("tenant", JSON.stringify(resolvedTenant));
     } else {
       localStorage.removeItem("tenant");
     }
@@ -112,6 +113,9 @@ function Login() {
     sessionStorage.removeItem("selectedTenantId");
     sessionStorage.removeItem("selectedClientCode");
     sessionStorage.removeItem("selectedTenant");
+
+    window.dispatchEvent(new Event("userChanged"));
+    window.dispatchEvent(new CustomEvent("tenantChanged", { detail: { tenant: resolvedTenant } }));
 
     if (
       Capacitor.isNativePlatform() &&

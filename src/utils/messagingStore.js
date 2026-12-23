@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { getCurrentTenantContext } from "./tenantContext";
+import shareApi from "../services/modules/shareApi";
 
 /* ------------------------------------------------------------------ */
 /* Defaults                                                            */
@@ -111,6 +112,20 @@ export const addLogEntry = (entry) => {
 
     localStorage.setItem(logKey(), JSON.stringify(next));
     notify();
+
+    if (entry?.mode === "manual" && localStorage.getItem("token")) {
+      shareApi
+        .logManual({
+          channel: entry.channel || "whatsapp",
+          kind: entry.kind || "invoice",
+          to: entry.to || "",
+          customerName: entry.customerName || "",
+          customerCode: entry.customerCode || "",
+          invoiceNumber: entry.invoiceNumber || "",
+          status: entry.status || "sent",
+        })
+        .catch(() => {});
+    }
   } catch (error) {
     console.warn("Unable to store message log:", error);
   }

@@ -4,6 +4,9 @@ const shareApi = {
   // Send invoice through Email or WhatsApp
   send: (payload) => apiClient.post("/share/send", payload),
 
+  // Record manual share in server history
+  logManual: (payload) => apiClient.post("/share/log-manual", payload),
+
   // Public document link for viewing without downloading
   getDocumentLink: (docType, ref) =>
     apiClient.get(`/documents/${encodeURIComponent(docType)}/${encodeURIComponent(ref)}/link`),

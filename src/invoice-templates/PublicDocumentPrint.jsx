@@ -1,6 +1,6 @@
 import { Component, useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
-import { Printer, Download } from "lucide-react";
+import { Maximize2, Minimize2, Printer, Download } from "lucide-react";
 import {
   INVOICE_TEMPLATES,
   EWAY_TEMPLATES,
@@ -121,7 +121,22 @@ export default function PublicDocumentPrint() {
     searchParams?.get("embed") === "1" ||
     (typeof navigator !== "undefined" && Boolean(navigator.webdriver));
   const [data, setData] = useState(null);
+  const [viewportWidth, setViewportWidth] = useState(() =>
+    typeof window !== "undefined" ? window.innerWidth : 1024,
+  );
+  const [docSize, setDocSize] = useState({ width: 794, height: 1123 });
+  const [zoomMode, setZoomMode] = useState("fit"); // "fit" | "full"
   const ref = useRef(null);
+
+  useEffect(() => {
+    const updateViewport = () => setViewportWidth(window.innerWidth || 1024);
+    window.addEventListener("resize", updateViewport);
+    window.addEventListener("orientationchange", updateViewport);
+    return () => {
+      window.removeEventListener("resize", updateViewport);
+      window.removeEventListener("orientationchange", updateViewport);
+    };
+  }, []);
 
   useEffect(() => {
     document.body.style.margin = "0";
@@ -163,6 +178,10 @@ export default function PublicDocumentPrint() {
         );
         if (document.fonts?.ready) await document.fonts.ready;
 
+        const naturalWidth = Math.max(el.offsetWidth || 0, el.scrollWidth || 0, 220);
+        const naturalHeight = Math.max(el.scrollHeight || 0, el.offsetHeight || 0, 200);
+        setDocSize({ width: naturalWidth, height: naturalHeight });
+
         const { list } = DOCS[data.printKind];
         const effectiveTemplateId = data.templateId || getLocalSelectedTemplate(data.printKind);
         const cfg = list.find((t) => t.id === effectiveTemplateId) || list[0];
@@ -181,8 +200,63 @@ export default function PublicDocumentPrint() {
     })();
   }, [data]);
 
-  if (!data) return null;
-  if (data.error || !DOCS[data.printKind]) return <p>Document unavailable.</p>;
+  useEffect(() => {
+    if (isPdfRender || !data || data.error) return undefined;
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === "undefined") return undefined;
+    const measure = () => {
+      const w = Math.max(el.offsetWidth || 0, el.scrollWidth || 0);
+      const h = Math.max(el.scrollHeight || 0, el.offsetHeight || 0);
+      if (w > 0 && h > 0) {
+        setDocSize((prev) =>
+          prev.width === w && prev.height === h ? prev : { width: w, height: h },
+        );
+      }
+    };
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [data, isPdfRender]);
+
+  if (!data) {
+    return (
+      <div
+        style={{
+          minHeight: "100vh",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          background: "#f8fafc",
+          color: "#475569",
+          fontFamily: "Inter, -apple-system, BlinkMacSystemFont, sans-serif",
+          fontSize: 14,
+          padding: 20,
+        }}
+      >
+        Loading document...
+      </div>
+    );
+  }
+  if (data.error || !DOCS[data.printKind]) {
+    return (
+      <div
+        style={{
+          minHeight: "100vh",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          background: "#f8fafc",
+          color: "#dc2626",
+          fontFamily: "Inter, -apple-system, BlinkMacSystemFont, sans-serif",
+          fontSize: 14,
+          padding: 20,
+          textAlign: "center",
+        }}
+      >
+        Document unavailable.
+      </div>
+    );
+  }
 
   const { Doc } = DOCS[data.printKind];
 
@@ -238,8 +312,31 @@ export default function PublicDocumentPrint() {
     );
   }
 
+  const sideMargin = viewportWidth < 640 ? 16 : 32;
+  const availableWidth = Math.max(260, viewportWidth - sideMargin);
+  const fitScale =
+    docSize.width > availableWidth
+      ? Math.max(0.25, Math.min(1, Number((availableWidth / docSize.width).toFixed(4))))
+      : 1;
+  const canToggleZoom = fitScale < 0.99;
+  const activeScale = zoomMode === "fit" ? fitScale : 1;
+  const isScaled = activeScale < 0.999;
+  const scaledWidth = Math.round(docSize.width * activeScale);
+  const scaledHeight = Math.round(docSize.height * activeScale);
+
   return (
-    <div className="public-doc-container" style={{ margin: 0, padding: 0, background: "#f8fafc", minHeight: "100vh" }}>
+    <div
+      className="public-doc-container"
+      style={{
+        margin: 0,
+        padding: 0,
+        background: "#f1f5f9",
+        minHeight: "100vh",
+        width: "100%",
+        maxWidth: "100vw",
+        overflowX: "hidden",
+      }}
+    >
       <style>{`
         .public-doc-toolbar {
           position: sticky;
@@ -251,14 +348,17 @@ export default function PublicDocumentPrint() {
           display: flex;
           justify-content: space-between;
           align-items: center;
-          gap: 16px;
+          gap: 12px;
+          flex-wrap: wrap;
           box-shadow: 0 1px 4px rgba(0,0,0,0.06);
           font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
         }
         .public-doc-info {
           display: flex;
           align-items: center;
-          gap: 10px;
+          gap: 8px;
+          min-width: 0;
+          flex: 1 1 auto;
         }
         .public-doc-badge {
           background: #eff6ff;
@@ -266,31 +366,38 @@ export default function PublicDocumentPrint() {
           border: 1px solid #bfdbfe;
           border-radius: 9999px;
           padding: 3px 10px;
-          font-size: 12px;
+          font-size: 11px;
           font-weight: 700;
           text-transform: uppercase;
+          white-space: nowrap;
         }
         .public-doc-title {
-          font-size: 16px;
+          font-size: 15px;
           font-weight: 700;
           color: #0f172a;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
         }
         .public-doc-btns {
           display: flex;
-          gap: 10px;
+          gap: 8px;
           align-items: center;
+          flex-wrap: wrap;
         }
         .public-doc-btn {
           display: inline-flex;
           align-items: center;
+          justify-content: center;
           gap: 6px;
-          padding: 8px 18px;
+          padding: 8px 14px;
           border-radius: 6px;
-          font-size: 13.5px;
+          font-size: 13px;
           font-weight: 600;
           cursor: pointer;
           transition: all 0.15s ease;
           border: 1px solid transparent;
+          white-space: nowrap;
         }
         .public-doc-btn.print {
           background: #2563eb;
@@ -308,13 +415,56 @@ export default function PublicDocumentPrint() {
         .public-doc-btn.download:hover {
           background: #f8fafc;
         }
+        .public-doc-btn.zoom {
+          background: #f8fafc;
+          color: #334155;
+          border-color: #cbd5e1;
+        }
+        .public-doc-viewport {
+          width: 100%;
+          padding: 20px 16px 32px;
+          box-sizing: border-box;
+        }
         .public-doc-body {
-          max-width: 860px;
-          margin: 24px auto;
+          margin: 0 auto;
           background: #ffffff;
           border-radius: 8px;
           box-shadow: 0 4px 16px rgba(0,0,0,0.08);
           overflow: hidden;
+          max-width: calc(100vw - 16px);
+        }
+        .public-doc-body.is-full-scroll {
+          width: 100%;
+          max-width: min(860px, 100%);
+          overflow-x: auto;
+          -webkit-overflow-scrolling: touch;
+        }
+        @media (max-width: 640px) {
+          .public-doc-toolbar {
+            padding: 10px 12px;
+            gap: 8px;
+          }
+          .public-doc-info {
+            width: 100%;
+            justify-content: space-between;
+          }
+          .public-doc-btns {
+            width: 100%;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+            gap: 6px;
+          }
+          .public-doc-btn {
+            padding: 7px 10px;
+            font-size: 12.5px;
+          }
+          .public-doc-viewport {
+            padding: 10px 8px 24px;
+          }
+          .public-doc-body {
+            border-radius: 6px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.08);
+          }
         }
         @media print {
           body > #root {
@@ -323,16 +473,27 @@ export default function PublicDocumentPrint() {
           .public-doc-toolbar, .no-print {
             display: none !important;
           }
-          .public-doc-container {
+          .public-doc-container,
+          .public-doc-viewport {
             background: transparent !important;
             padding: 0 !important;
+            margin: 0 !important;
             min-height: auto !important;
+            width: auto !important;
+            max-width: none !important;
+            overflow: visible !important;
           }
-          .public-doc-body {
-            max-width: 100% !important;
+          .public-doc-body,
+          .public-doc-scale-box,
+          .public-doc-scale-inner {
+            width: auto !important;
+            max-width: none !important;
+            height: auto !important;
             margin: 0 !important;
             border-radius: 0 !important;
             box-shadow: none !important;
+            overflow: visible !important;
+            transform: none !important;
           }
         }
       `}</style>
@@ -343,6 +504,17 @@ export default function PublicDocumentPrint() {
           <span className="public-doc-title">{docNum}</span>
         </div>
         <div className="public-doc-btns">
+          {canToggleZoom && (
+            <button
+              type="button"
+              className="public-doc-btn zoom"
+              onClick={() => setZoomMode((m) => (m === "fit" ? "full" : "fit"))}
+              title={zoomMode === "fit" ? "Switch to 100% scrollable view" : "Fit entire document to screen"}
+            >
+              {zoomMode === "fit" ? <Maximize2 size={14} /> : <Minimize2 size={14} />}
+              <span>{zoomMode === "fit" ? "100% View" : "Fit Screen"}</span>
+            </button>
+          )}
           <button
             type="button"
             className="public-doc-btn print"
@@ -363,15 +535,42 @@ export default function PublicDocumentPrint() {
         </div>
       </div>
 
-      <div className="public-doc-body">
-        <div ref={ref} style={{ margin: 0, background: "#fff" }}>
-          <Guard>
-            <Doc
-              invoice={data.document}
-              templateId={data.templateId || getLocalSelectedTemplate(data.printKind)}
-              company={data.company}
-            />
-          </Guard>
+      <div className="public-doc-viewport">
+        <div
+          className={`public-doc-body${!isScaled && docSize.width > availableWidth ? " is-full-scroll" : ""}`}
+          style={{
+            width: isScaled ? scaledWidth : Math.min(docSize.width, 860),
+          }}
+        >
+          <div
+            className="public-doc-scale-box"
+            style={
+              isScaled
+                ? { width: scaledWidth, height: scaledHeight, overflow: "hidden" }
+                : { width: "100%" }
+            }
+          >
+            <div
+              ref={ref}
+              className="public-doc-scale-inner"
+              style={{
+                margin: 0,
+                background: "#fff",
+                width: isScaled ? docSize.width : "max-content",
+                minWidth: "100%",
+                transform: isScaled ? `scale(${activeScale})` : "none",
+                transformOrigin: "top left",
+              }}
+            >
+              <Guard>
+                <Doc
+                  invoice={data.document}
+                  templateId={data.templateId || getLocalSelectedTemplate(data.printKind)}
+                  company={data.company}
+                />
+              </Guard>
+            </div>
+          </div>
         </div>
       </div>
     </div>

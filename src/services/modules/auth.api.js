@@ -18,6 +18,9 @@ const authApi = {
 
   me: () =>
     apiClient.get("/auth/me"),
+
+  completeTour: () =>
+    apiClient.post("/auth/tour-completed"),
 };
 
 export default authApi;
