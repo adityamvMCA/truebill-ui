@@ -116,8 +116,11 @@ export default function PublicDocumentPrint() {
     .trim();
   const searchParams =
     typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
+  const renderMode = searchParams?.get("render");
+  const isImageRender = renderMode === "image";
   const isPdfRender =
-    searchParams?.get("render") === "pdf" ||
+    renderMode === "pdf" ||
+    isImageRender ||
     searchParams?.get("embed") === "1" ||
     (typeof navigator !== "undefined" && Boolean(navigator.webdriver));
   const [data, setData] = useState(null);
@@ -298,7 +301,24 @@ export default function PublicDocumentPrint() {
 
   if (isPdfRender) {
     return (
-      <div className="public-doc-pdf-root" style={{ margin: 0, padding: 0, background: "#ffffff" }}>
+      <div
+        className={isImageRender ? "public-doc-pdf-root public-doc-image-root" : "public-doc-pdf-root"}
+        style={{
+          margin: 0,
+          padding: 0,
+          background: "#ffffff",
+          ...(isImageRender ? { display: "inline-block", width: "max-content" } : {}),
+        }}
+      >
+        {isImageRender && (
+          <style>{`
+            .public-doc-image-root .doc[data-paper] { min-height: 0 !important; height: auto !important; }
+            .public-doc-image-root .doc .grow,
+            .public-doc-image-root .doc .xd-grow { flex: 0 0 auto !important; }
+            .public-doc-image-root .doc .grow table.items { flex: 0 0 auto !important; }
+            .public-doc-image-root .doc tr.fill { display: none !important; }
+          `}</style>
+        )}
         <div ref={ref} style={{ margin: 0, background: "#ffffff" }}>
           <Guard>
             <Doc
