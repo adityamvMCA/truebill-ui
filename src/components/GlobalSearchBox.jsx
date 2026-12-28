@@ -56,6 +56,7 @@ const QUICK_PAGES = [
   { title: "Customer Outstanding", subtitle: "Receivables & Ageing", route: routes.customers.outstanding, keywords: "outstanding receivable due" },
   { title: "Supplier Outstanding", subtitle: "Payables & Ageing", route: routes.suppliers.outstanding, keywords: "outstanding payable due" },
   { title: "GST Summary", subtitle: "GST & Tax", route: routes.tax.summary, keywords: "gst tax summary" },
+  { title: "GST Returns (CA Filing)", subtitle: "GST · GSTR-1, 3B, 2B, CA Excel & JSON", route: routes.tax.gstReturns, keywords: "gst return filing gstr1 gstr3b gstr2b ca arn" },
   { title: "GSTR Reports", subtitle: "GST · GSTR-1 / GSTR-3B", route: routes.tax.gstReports, keywords: "gstr gstr1 gstr3b" },
   { title: "Employees & Payroll", subtitle: "HR · Staff & Salary", route: routes.hr.payroll, keywords: "hr employee payroll salary" },
   { title: "Print Templates", subtitle: "Settings · Print & PDF Layouts", route: "/settings/print-templates", keywords: "print template design pdf" },

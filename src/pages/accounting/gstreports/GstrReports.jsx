@@ -2209,6 +2209,15 @@ function GstrReports() {
         </div>
 
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <button
+            type="button"
+            className="so-primary-button dl-add-button"
+            onClick={() => navigate("/gst-tax/returns")}
+          >
+            <ShieldCheck size={14} />
+            GST Return (CA Filing)
+          </button>
+
           {report === "GSTR1" && (
             <button
               type="button"

@@ -67,6 +67,7 @@ import SalesReturnsList from "../../pages/sales/sales-returns/SalesReturnsList";
 import TaxConfiguration from "../../pages/TaxConfiguration/TaxConfiguration";
 import GstSummary from "../../pages/accounting/GstSummary/GstSummary";
 import GstrReports from "../../pages/accounting/gstreports/GstrReports";
+import GstReturnPage from "../../pages/accounting/gstreports/GstReturnPage";
 import BankReconciliation from "../../pages/accounting/BankReconciliation/BankReconciliation";
 import TrialBalance from "../../pages/accounting/TrialBalance/TrialBalance";
 import BalanceSheet from "../../pages/accounting/balancesheet/BalanceSheet";
@@ -519,6 +520,10 @@ const AppRouter = () => (
           <Route
             path={routes.tax.gstReports}
             element={gated("gst.gstrReports", <GstrReports />)}
+          />
+          <Route
+            path={routes.tax.gstReturns}
+            element={gated("gst.gstrReports", <GstReturnPage />)}
           />
           {/* =====================
               INVENTORY

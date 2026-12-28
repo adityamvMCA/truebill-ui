@@ -238,6 +238,7 @@ const routes = {
 
     summary: "/gst-tax/summary",
     gstReports: "/gst-tax/reports",
+    gstReturns: "/gst-tax/returns",
     configuration: "/gst-tax/configuration",
   },
 

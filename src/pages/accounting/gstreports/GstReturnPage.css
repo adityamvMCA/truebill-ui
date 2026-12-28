@@ -1,0 +1,327 @@
+.gst-ret-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.gst-ret-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.gst-ret-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--primary-light);
+  color: var(--primary-color);
+  border: 1px solid color-mix(in srgb, var(--primary-color) 20%, transparent);
+}
+
+.gst-ret-pill.warn {
+  background: #fef3c7;
+  color: #92400e;
+  border-color: #fde68a;
+}
+
+.gst-ret-pill.ok {
+  background: #dcfce7;
+  color: #166534;
+  border-color: #bbf7d0;
+}
+
+.gst-ret-pill.err {
+  background: #fee2e2;
+  color: #991b1b;
+  border-color: #fecaca;
+}
+
+.gst-ret-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+}
+
+.gst-ret-controls-left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.gst-ret-select {
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+  background: var(--card-bg);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
+  font-family: inherit;
+}
+
+.gst-ret-months {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 6px;
+  padding: 0 18px 14px;
+}
+
+.gst-ret-months.quarterly {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.gst-ret-month-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 8px 6px;
+  border-radius: 10px;
+  border: 1px solid var(--border-color);
+  background: var(--card-bg);
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: 0.16s ease;
+}
+
+.gst-ret-month-btn:hover {
+  border-color: var(--primary-color);
+  color: var(--primary-color);
+}
+
+.gst-ret-month-btn.active {
+  background: var(--primary-color);
+  border-color: var(--primary-color);
+  color: #fff;
+}
+
+.gst-ret-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #cbd5e1;
+}
+
+.gst-ret-dot.FILED {
+  background: #16a34a;
+}
+
+.gst-ret-dot.SENT_TO_CA {
+  background: #2563eb;
+}
+
+.gst-ret-dot.READY_FOR_CA {
+  background: #f59e0b;
+}
+
+.gst-ret-month-btn.active .gst-ret-dot {
+  border: 1px solid #fff;
+}
+
+.gst-ret-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 5px;
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: 12px;
+  width: fit-content;
+  max-width: 100%;
+}
+
+.gst-ret-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: 0.16s ease;
+}
+
+.gst-ret-tabs button:hover {
+  background: var(--primary-light);
+  color: var(--primary-color);
+}
+
+.gst-ret-tabs button.active {
+  background: var(--primary-color);
+  color: #fff;
+}
+
+.gst-ret-two {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+  gap: 16px;
+}
+
+.gst-ret-check-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 18px;
+}
+
+.gst-ret-check-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border-color);
+  background: #fafbfc;
+}
+
+.gst-ret-check-item.ERROR {
+  border-color: #fecaca;
+  background: #fef2f2;
+}
+
+.gst-ret-check-item.WARN {
+  border-color: #fde68a;
+  background: #fffbeb;
+}
+
+.gst-ret-check-item.OK {
+  border-color: #bbf7d0;
+  background: #f0fdf4;
+}
+
+.gst-ret-check-main {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.gst-ret-check-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.gst-ret-check-detail {
+  font-size: 12px;
+  color: var(--text-secondary);
+  margin-top: 2px;
+}
+
+.gst-ret-check-samples {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-top: 4px;
+  word-break: break-word;
+}
+
+.gst-ret-form-grid {
+  padding: 16px 18px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.gst-ret-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.gst-ret-field.full {
+  grid-column: 1 / -1;
+}
+
+.gst-ret-field label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.gst-ret-field input,
+.gst-ret-field select,
+.gst-ret-field textarea {
+  padding: 8px 11px;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+  background: var(--card-bg);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 13px;
+}
+
+.gst-ret-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.55);
+  z-index: 1200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.gst-ret-modal {
+  width: 100%;
+  max-width: 520px;
+  background: var(--card-bg);
+  border-radius: 16px;
+  border: 1px solid var(--card-border);
+  box-shadow: 0 24px 48px rgba(15, 23, 42, 0.25);
+  overflow: hidden;
+}
+
+.gst-ret-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.gst-ret-modal-head h3 {
+  margin: 0;
+  font-size: 16px;
+}
+
+@media (max-width: 1080px) {
+  .gst-ret-months {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .gst-ret-two {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .gst-ret-months {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .gst-ret-months.quarterly {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .gst-ret-form-grid {
+    grid-template-columns: 1fr;
+  }
+}

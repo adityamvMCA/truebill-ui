@@ -20,6 +20,7 @@ export const SHORTCUT_PAGES = [
   { route: routes.expenses.list, label: "Expenses", suggested: "Alt+E" },
   { route: routes.accounting.daybook, label: "Daybook", suggested: "" },
   { route: routes.tax.summary, label: "GST Summary", suggested: "" },
+  { route: routes.tax.gstReturns, label: "GST Returns (CA Filing)", suggested: "" },
   { route: routes.tax.gstReports, label: "GSTR Reports", suggested: "" },
   { route: routes.settings.company, label: "Company Settings", suggested: "" },
 ];
