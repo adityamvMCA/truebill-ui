@@ -36,6 +36,7 @@ export const DESIGN_CSS = `
 .xd .xd-sign{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;min-height:56px;break-inside:avoid;font-size:.88em;min-width:0}
 .xd .xd-sign>div{min-width:0;flex:1;max-width:48%;overflow-wrap:anywhere}
 .xd .xd-sign>div:last-child{text-align:right}
+.xd .xd-sign-img{max-height:44px;max-width:160px;object-fit:contain;display:block;margin:4px 0 2px auto}
 .xd .xd-sign small{display:block;opacity:.65}
 .xd .xd-terms{font-size:.82em;break-inside:avoid;min-width:0;overflow-wrap:anywhere}
 .xd .xd-stamp{position:absolute;top:44%;left:50%;transform:translate(-50%,-50%) rotate(-18deg);font-size:60px;font-weight:800;letter-spacing:.1em;color:rgba(22,163,74,.14);border:6px solid rgba(22,163,74,.14);border-radius:12px;padding:0 22px;pointer-events:none;white-space:nowrap}
@@ -279,10 +280,16 @@ const Terms = ({ c }) =>
   ) : null;
 
 const Sign = ({ c, co }) =>
-  c.s.signature ? (
+  c.s.signature && co?.signatureRequired !== false ? (
     <div className="xd-sign">
       <div><small>{L.receiver}</small></div>
-      <div><b>{L.forCompany} {co.name}</b><small>{L.signatory}</small></div>
+      <div>
+        <b>{L.forCompany} {co.name}</b>
+        {co?.signature && (
+          <img className="xd-sign-img" src={co.signature} alt={L.signatory} onError={hide} />
+        )}
+        <small>{L.signatory}</small>
+      </div>
     </div>
   ) : null;
 

@@ -53,7 +53,10 @@ export const DOC_CSS = `
 .doc .stamp{position:absolute;top:44%;left:50%;transform:translate(-50%,-50%) rotate(-18deg);font-size:54px;font-weight:800;letter-spacing:.1em;color:rgba(22,163,74,.14);border:5px solid rgba(22,163,74,.14);border-radius:12px;padding:0 20px;pointer-events:none;white-space:nowrap}
 .doc .sign{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;margin-top:24px;padding-top:14px;break-inside:avoid;min-width:0}
 .doc .sign>div{display:flex;flex-direction:column;gap:26px;min-width:0;flex:1;max-width:48%;overflow-wrap:anywhere}
+.doc .sign>div.has-sig{gap:4px}
 .doc .sign>div:last-child{text-align:right;align-items:flex-end}
+.doc .sign-img{max-height:44px;max-width:160px;object-fit:contain;display:block;margin:2px 0}
+.doc .sign>div:last-child .sign-img{margin-left:auto}
 .doc .sign small{color:#6b7280;border-top:1px solid var(--line);padding-top:4px;min-width:120px;max-width:100%;display:inline-block}
 /* ---- layouts ---- */
 .doc[data-layout=banner] .hd{background:var(--accent);padding:14px 16px;border-radius:var(--radius)}
@@ -237,4 +240,39 @@ export function Header({ cfg, co, title, right }) {
   if (cfg.layout === 'centered')
     return <header className="hd">{brand}<div className="doc-title">{title}</div>{right}</header>;
   return <header className="hd">{brand}{titleBox}</header>;
+}
+
+export function AuthorisedSignatory({ co = {}, forLabel = 'For', signLabel = 'Authorised signatory', align = 'right' }) {
+  if (co?.signatureRequired === false) return null;
+  const hasImg = Boolean(co?.signature);
+  return (
+    <div
+      className={hasImg ? 'has-sig' : undefined}
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: align === 'right' ? 'flex-end' : 'flex-start',
+        textAlign: align,
+        ...(hasImg ? { gap: 4 } : {}),
+      }}
+    >
+      <b>{forLabel} {co.name}</b>
+      {hasImg && (
+        <img
+          className="sign-img"
+          src={co.signature}
+          alt={signLabel}
+          style={{
+            maxHeight: 44,
+            maxWidth: 160,
+            objectFit: 'contain',
+            display: 'block',
+            ...(align === 'right' ? { marginLeft: 'auto' } : {}),
+          }}
+          onError={(e) => (e.currentTarget.style.display = 'none')}
+        />
+      )}
+      <small>{signLabel}</small>
+    </div>
+  );
 }

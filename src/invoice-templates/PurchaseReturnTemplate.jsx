@@ -1,7 +1,7 @@
 import { COMPANY, LABELS as L } from "./templates.config";
 import { PURCHASE_RETURN_TEMPLATES } from "./purchaseReturn.templates";
 import { rs, fmtDate, amountInWords, addrText, resolveTemplate } from "./utils";
-import { Header, docVars, useDocStyles } from "./shared";
+import { Header, docVars, useDocStyles, AuthorisedSignatory } from "./shared";
 import { getTenantCompany } from "./tenantCompany";
 
 const PR_LABELS = {
@@ -476,17 +476,14 @@ export default function PurchaseReturnTemplate({ invoice, templateId, template, 
         </table>
       </section>
 
-      <section className="sign">
-        <div>
-          <small>{PR_LABELS.receiver}</small>
-        </div>
-        <div>
-          <b>
-            {PR_LABELS.forCompany} {co.name}
-          </b>
-          <small>{PR_LABELS.signatory}</small>
-        </div>
-      </section>
+      {co?.signatureRequired !== false && (
+        <section className="sign">
+          <div>
+            <small>{PR_LABELS.receiver}</small>
+          </div>
+          <AuthorisedSignatory co={co} forLabel={PR_LABELS.forCompany} signLabel={PR_LABELS.signatory} />
+        </section>
+      )}
     </div>
   );
 }

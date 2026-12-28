@@ -33,6 +33,7 @@ export function getTenantCompany() {
     ...clean({
       name: t.businessName || t.name,
       logo: t.logo || t.logoUrl,
+      signature: t.signatureRequired === false ? undefined : t.signature,
       tagline: t.tagline,
       address: fullAddress,
       phone: t.phone || t.mobile,
@@ -43,6 +44,7 @@ export function getTenantCompany() {
       upi: t.upi || t.upiId || b.upi,
       terms: t.termsAndConditions,
     }),
+    signatureRequired: t.signatureRequired !== false,
     bank: clean({
       name: b.name || b.bankName,
       accountNo: b.accountNo || b.accountNumber,

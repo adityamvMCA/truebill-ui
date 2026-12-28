@@ -1,6 +1,6 @@
 import { COMPANY, LABELS as L, EWAY_TEMPLATES } from './templates.config';
 import { rs, fmtDate, addrText, resolveTemplate, buildInvoiceVM } from './utils';
-import { Header, docVars, useDocStyles } from './shared';
+import { Header, docVars, useDocStyles, AuthorisedSignatory } from './shared';
 import { getTenantCompany } from './tenantCompany';
 
 const KV = ({ rows }) => (
@@ -81,10 +81,12 @@ export default function EwayBillTemplate({ invoice, templateId, template, compan
       </section>
 
       {!generated && <div className="sm muted">E-way bill is not generated yet — this is a draft of the details entered so far.</div>}
-      <section className="sign">
-        <div><small>Driver / transporter signature</small></div>
-        <div><b>{L.forCompany} {co.name}</b><small>{L.signatory}</small></div>
-      </section>
+      {co?.signatureRequired !== false && (
+        <section className="sign">
+          <div><small>Driver / transporter signature</small></div>
+          <AuthorisedSignatory co={co} forLabel={L.forCompany} signLabel={L.signatory} />
+        </section>
+      )}
     </div>
   );
 }

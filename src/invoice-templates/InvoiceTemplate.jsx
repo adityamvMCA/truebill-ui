@@ -1,7 +1,7 @@
 import { QRCodeSVG } from 'qrcode.react'; // npm i qrcode.react
 import { COMPANY, LABELS as L, INVOICE_TEMPLATES } from './templates.config';
 import { rs, fmtDate, amountInWords, addrText, resolveTemplate, buildInvoiceVM, upiLink, resolveUpiAmountPaise } from './utils';
-import { Header, docVars, useDocStyles } from './shared';
+import { Header, docVars, useDocStyles, AuthorisedSignatory } from './shared';
 import { getTenantCompany } from './tenantCompany';
 import Design, { isDesign } from './designs';
 
@@ -223,10 +223,10 @@ export default function InvoiceTemplate({ invoice, templateId, template, company
           <div className="muted">{L.terms}</div><div className="pre">{terms}</div>
         </section>
       )}
-      {s.signature && (
+      {s.signature && co?.signatureRequired !== false && (
         <section className="sign">
           <div><small>{L.receiver}</small></div>
-          <div><b>{L.forCompany} {co.name}</b><small>{L.signatory}</small></div>
+          <AuthorisedSignatory co={co} forLabel={L.forCompany} signLabel={L.signatory} />
         </section>
       )}
       {s.paidStamp && invoice.paymentStatus === 'PAID' && <div className="stamp">{L.paidStamp}</div>}

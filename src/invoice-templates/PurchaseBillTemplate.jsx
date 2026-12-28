@@ -1,7 +1,7 @@
 import { COMPANY, LABELS as L } from "./templates.config";
 import { PURCHASE_BILL_TEMPLATES } from "./purchaseBill.templates";
 import { rs, fmtDate, amountInWords, addrText, resolveTemplate } from "./utils";
-import { Header, docVars, useDocStyles } from "./shared";
+import { Header, docVars, useDocStyles, AuthorisedSignatory } from "./shared";
 import { getTenantCompany } from "./tenantCompany";
 
 const PB_LABELS = {
@@ -486,17 +486,14 @@ export default function PurchaseBillTemplate({ invoice, templateId, template, co
         </table>
       </section>
 
-      <section className="sign">
-        <div>
-          <small>{PB_LABELS.receivedBy}</small>
-        </div>
-        <div>
-          <b>
-            {PB_LABELS.forCompany} {co.name}
-          </b>
-          <small>{PB_LABELS.signatory}</small>
-        </div>
-      </section>
+      {co?.signatureRequired !== false && (
+        <section className="sign">
+          <div>
+            <small>{PB_LABELS.receivedBy}</small>
+          </div>
+          <AuthorisedSignatory co={co} forLabel={PB_LABELS.forCompany} signLabel={PB_LABELS.signatory} />
+        </section>
+      )}
     </div>
   );
 }

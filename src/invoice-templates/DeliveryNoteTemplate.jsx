@@ -1,7 +1,7 @@
 import { COMPANY, LABELS as L } from "./templates.config";
 import { DELIVERY_TEMPLATES } from "./deliveryNote.templates";
 import { fmtDate, addrText, resolveTemplate } from "./utils";
-import { Header, docVars, useDocStyles } from "./shared";
+import { Header, docVars, useDocStyles, AuthorisedSignatory } from "./shared";
 import { getTenantCompany } from "./tenantCompany";
 
 /* Delivery notes don't carry money by default (no rate/amount columns) —
@@ -248,14 +248,11 @@ export default function DeliveryNoteTemplate({
               {DN_LABELS.receiverName}: ___________
             </div>
           </div>
-          <div className="r">
-            <b>
-              {DN_LABELS.forCompany} {co.name}
-            </b>
-            <small className="muted" style={{ display: "block" }}>
-              {DN_LABELS.signatory}
-            </small>
-          </div>
+          <AuthorisedSignatory
+            co={co}
+            forLabel={DN_LABELS.forCompany}
+            signLabel={DN_LABELS.signatory}
+          />
         </div>
       </section>
     </div>

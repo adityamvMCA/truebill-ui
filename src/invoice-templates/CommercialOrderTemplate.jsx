@@ -7,7 +7,7 @@ import { PURCHASE_REQUISITION_TEMPLATES } from "./purchaseRequisition.templates"
 import { PURCHASE_RFQ_TEMPLATES } from "./purchaseRfq.templates";
 import { SUPPLIER_QUOTATION_TEMPLATES } from "./supplierQuotation.templates";
 import { rs, fmtDate, amountInWords, addrText, resolveTemplate, buildInvoiceVM, upiLink } from "./utils";
-import { Header, docVars, useDocStyles } from "./shared";
+import { Header, docVars, useDocStyles, AuthorisedSignatory } from "./shared";
 import { useDesignStyles } from "./designs";
 import { getTenantCompany } from "./tenantCompany";
 
@@ -328,10 +328,12 @@ function renderDesignerCommercial({ cfg, co, invoice, meta, items, vm, ctx }) {
               <div><TotalsBox vm={vm} design /></div>
             </div>
           )}
-          <div className="xd-sign">
-            <div><small>{meta.signLeft}</small></div>
-            <div><b>{L.forCompany} {co.name}</b><small>{L.signatory}</small></div>
-          </div>
+          {co?.signatureRequired !== false && (
+            <div className="xd-sign">
+              <div><small>{meta.signLeft}</small></div>
+              <AuthorisedSignatory co={co} forLabel={L.forCompany} signLabel={L.signatory} />
+            </div>
+          )}
         </div>
       </div>
     );
@@ -387,10 +389,12 @@ function renderDesignerCommercial({ cfg, co, invoice, meta, items, vm, ctx }) {
               <div className="ex-tot"><TotalsBox vm={vm} design /></div>
             </div>
           )}
-          <div className="xd-sign">
-            <div><small>{meta.signLeft}</small></div>
-            <div><b>{L.forCompany} {co.name}</b><small>{L.signatory}</small></div>
-          </div>
+          {co?.signatureRequired !== false && (
+            <div className="xd-sign">
+              <div><small>{meta.signLeft}</small></div>
+              <AuthorisedSignatory co={co} forLabel={L.forCompany} signLabel={L.signatory} />
+            </div>
+          )}
         </div>
         <div className="ex-foot">{co.name} {co.gstin ? `· GSTIN: ${co.gstin}` : ""}</div>
       </div>
@@ -442,10 +446,12 @@ function renderDesignerCommercial({ cfg, co, invoice, meta, items, vm, ctx }) {
             </div>
           </div>
         )}
-        <div className="xd-sign">
-          <div><small>{meta.signLeft}</small></div>
-          <div><b>{L.forCompany} {co.name}</b><small>{L.signatory}</small></div>
-        </div>
+        {co?.signatureRequired !== false && (
+          <div className="xd-sign">
+            <div><small>{meta.signLeft}</small></div>
+            <AuthorisedSignatory co={co} forLabel={L.forCompany} signLabel={L.signatory} />
+          </div>
+        )}
       </div>
     );
   }
@@ -493,10 +499,12 @@ function renderDesignerCommercial({ cfg, co, invoice, meta, items, vm, ctx }) {
             <div className="pr-tot"><TotalsBox vm={vm} design /></div>
           </div>
         )}
-        <div className="xd-sign">
-          <div><small>{meta.signLeft}</small></div>
-          <div><b>{L.forCompany} {co.name}</b><small>{L.signatory}</small></div>
-        </div>
+        {co?.signatureRequired !== false && (
+          <div className="xd-sign">
+            <div><small>{meta.signLeft}</small></div>
+            <AuthorisedSignatory co={co} forLabel={L.forCompany} signLabel={L.signatory} />
+          </div>
+        )}
       </div>
       <div className="pr-bar" />
     </div>
@@ -662,17 +670,14 @@ export default function CommercialOrderTemplate({
         </div>
       )}
 
-      <section className="sign">
-        <div>
-          <small>{meta.signLeft}</small>
-        </div>
-        <div>
-          <b>
-            {L.forCompany} {co.name}
-          </b>
-          <small>{L.signatory}</small>
-        </div>
-      </section>
+      {co?.signatureRequired !== false && (
+        <section className="sign">
+          <div>
+            <small>{meta.signLeft}</small>
+          </div>
+          <AuthorisedSignatory co={co} forLabel={L.forCompany} signLabel={L.signatory} />
+        </section>
+      )}
     </div>
   );
 }

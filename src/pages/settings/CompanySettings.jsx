@@ -136,6 +136,8 @@ const initialForm = {
   state: "",
   pincode: "",
   logo: "",
+  signature: "",
+  signatureRequired: true,
   tagline: "",
   upi: "",
   bankName: "",
@@ -323,6 +325,8 @@ function CompanySettings() {
           pincode:
             loadedTenant.pincode || "",
           logo: loadedTenant.logo || loadedTenant.logoUrl || "",
+          signature: loadedTenant.signature || "",
+          signatureRequired: loadedTenant.signatureRequired !== false,
           tagline: loadedTenant.tagline || "",
           upi: loadedTenant.upi || loadedTenant.upiId || loadedTenant.bank?.upi || "",
           bankName: loadedTenant.bank?.name || loadedTenant.bankDetails?.bankName || "",
@@ -652,6 +656,34 @@ function CompanySettings() {
     setFormData((prev) => ({ ...prev, logo: "" }));
   };
 
+  const handleSignatureFileChange = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!file.type.startsWith("image/")) {
+      return toast.error("Please select an image file (PNG, JPG, SVG, WebP)");
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+      return toast.error("Signature image size should be less than 5MB");
+    }
+
+    try {
+      const base64Data = await compressImage(file, 420, 160, 0.85);
+      if (base64Data) {
+        setFormData((prev) => ({ ...prev, signature: base64Data, signatureRequired: true }));
+        toast.success("Signature uploaded successfully");
+      }
+    } catch (err) {
+      console.error("Signature optimization error:", err);
+      toast.error(err?.message || "Failed to process signature image");
+    }
+  };
+
+  const handleRemoveSignature = () => {
+    setFormData((prev) => ({ ...prev, signature: "" }));
+  };
+
   const handleSubmit = async (event) => {
     event.preventDefault();
 
@@ -676,6 +708,10 @@ function CompanySettings() {
       const existingLogo = tenant?.logo || tenant?.logoUrl || "";
       const currentLogo = formData.logo || "";
       const isLogoChanged = currentLogo !== existingLogo;
+
+      const existingSignature = tenant?.signature || "";
+      const currentSignature = formData.signature || "";
+      const isSignatureChanged = currentSignature !== existingSignature;
 
       const payload = {
         businessName:
@@ -707,6 +743,7 @@ function CompanySettings() {
           branch: formData.branch?.trim() || "",
         },
         defaultCurrency: formData.defaultCurrency || "INR",
+        signatureRequired: Boolean(formData.signatureRequired),
         loyaltySettings: {
           enabled: Boolean(formData.loyaltyEnabled),
           pointsPer100Rupees: Number(formData.pointsPer100Rupees ?? 1),
@@ -724,9 +761,12 @@ function CompanySettings() {
         })),
       };
 
-      // Only send logo if it was actually changed by the user to avoid huge payloads (HTTP 413)
+      // Only send logo / signature if actually changed to avoid huge payloads (HTTP 413)
       if (isLogoChanged) {
         payload.logo = currentLogo.trim();
+      }
+      if (isSignatureChanged) {
+        payload.signature = currentSignature.trim();
       }
 
       const response =
@@ -778,6 +818,8 @@ function CompanySettings() {
           ...tenant,
           ...payload,
           logo: currentLogo,
+          signature: currentSignature,
+          signatureRequired: Boolean(formData.signatureRequired),
         };
 
       setTenant(updatedTenant);
@@ -792,6 +834,8 @@ function CompanySettings() {
             parsedUser.tenant = {
               ...(parsedUser.tenant || {}),
               pageShortcuts: updatedTenant.pageShortcuts || [],
+              signature: updatedTenant.signature || "",
+              signatureRequired: updatedTenant.signatureRequired !== false,
             };
             localStorage.setItem("user", JSON.stringify(parsedUser));
           }
@@ -1179,6 +1223,167 @@ function CompanySettings() {
                       </button>
                     )}
                   </div>
+                </div>
+
+                {/* Authorised Signature Upload & Print Toggle */}
+                <div
+                  className="settings-form-full"
+                  style={{
+                    padding: "16px",
+                    borderRadius: "10px",
+                    background: formData.signatureRequired ? "#f8fafc" : "#fff7ed",
+                    border: `1px dashed ${formData.signatureRequired ? "#cbd5e1" : "#fdba74"}`,
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "12px",
+                    marginBottom: "8px",
+                  }}
+                >
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      flexWrap: "wrap",
+                      gap: "16px",
+                    }}
+                  >
+                    <div style={{ display: "flex", alignItems: "center", gap: "16px" }}>
+                      <div
+                        style={{
+                          width: "150px",
+                          height: "68px",
+                          borderRadius: "8px",
+                          border: "1px solid #e2e8f0",
+                          background: "#ffffff",
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          overflow: "hidden",
+                          flexShrink: 0,
+                          padding: "6px",
+                          opacity: formData.signatureRequired ? 1 : 0.45,
+                        }}
+                      >
+                        {formData.signature ? (
+                          <img
+                            src={formData.signature}
+                            alt="Authorised Signature"
+                            style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain" }}
+                          />
+                        ) : (
+                          <span style={{ fontSize: "0.72rem", color: "#94a3b8", fontWeight: 500, textAlign: "center" }}>
+                            No Signature
+                          </span>
+                        )}
+                      </div>
+                      <div>
+                        <div
+                          style={{
+                            fontWeight: 600,
+                            fontSize: "0.95rem",
+                            color: "#0f172a",
+                            marginBottom: "4px",
+                          }}
+                        >
+                          Authorised Signature (For Print & PDF)
+                        </div>
+                        <div
+                          style={{
+                            fontSize: "0.8rem",
+                            color: "#64748b",
+                            maxWidth: "400px",
+                            lineHeight: "1.35",
+                          }}
+                        >
+                          Upload a transparent PNG or clean photo of your authorised signature/stamp to show above "Authorised signatory" on printed bills, quotations, orders, and receipts.
+                        </div>
+                      </div>
+                    </div>
+
+                    <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+                      <label
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "6px",
+                          padding: "8px 14px",
+                          borderRadius: "6px",
+                          background: "#0f172a",
+                          color: "#ffffff",
+                          fontSize: "0.82rem",
+                          fontWeight: 600,
+                          cursor: "pointer",
+                        }}
+                      >
+                        <Upload size={14} />
+                        {formData.signature ? "Change Signature" : "Upload Signature"}
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                          onChange={handleSignatureFileChange}
+                          style={{ display: "none" }}
+                        />
+                      </label>
+
+                      {formData.signature && (
+                        <button
+                          type="button"
+                          onClick={handleRemoveSignature}
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: "6px",
+                            padding: "8px 12px",
+                            borderRadius: "6px",
+                            background: "#fee2e2",
+                            color: "#ef4444",
+                            border: "1px solid #fecaca",
+                            fontSize: "0.82rem",
+                            fontWeight: 600,
+                            cursor: "pointer",
+                          }}
+                        >
+                          <Trash2 size={14} />
+                          Remove
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <label
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "10px",
+                      paddingTop: "10px",
+                      borderTop: "1px solid #e2e8f0",
+                      cursor: "pointer",
+                      fontSize: "0.85rem",
+                      color: "#1e293b",
+                      fontWeight: 500,
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={Boolean(formData.signatureRequired)}
+                      onChange={(e) =>
+                        setFormData((prev) => ({
+                          ...prev,
+                          signatureRequired: e.target.checked,
+                        }))
+                      }
+                      style={{ width: "16px", height: "16px", accentColor: "#2563eb", cursor: "pointer" }}
+                    />
+                    <span>
+                      Require signature on printed documents & PDFs
+                      <span style={{ display: "block", fontSize: "0.76rem", color: "#64748b", fontWeight: 400 }}>
+                        {formData.signatureRequired
+                          ? "Enabled: Authorised signatory block (with uploaded signature image, if added) will appear in print."
+                          : "Disabled (Signature Not Required): Authorised signatory block and signature image will be completely hidden in print."}
+                      </span>
+                    </span>
+                  </label>
                 </div>
 
                 <div className="settings-form-full">

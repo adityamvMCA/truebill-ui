@@ -5,7 +5,7 @@ import { SUPPLIER_PAYMENT_TEMPLATES } from "./supplierPayment.templates";
 import { ACCOUNTING_NOTE_TEMPLATES } from "./accountingNote.templates";
 import { EXPENSE_TEMPLATES } from "./expense.templates";
 import { rs, fmtDate, amountInWords, addrText, resolveTemplate, upiLink } from "./utils";
-import { Header, docVars, useDocStyles } from "./shared";
+import { Header, docVars, useDocStyles, AuthorisedSignatory } from "./shared";
 import { useDesignStyles } from "./designs";
 import { getTenantCompany } from "./tenantCompany";
 
@@ -383,7 +383,7 @@ function renderDesignerVoucher({ cfg, co, invoice, meta, allocations, lines, tot
             <div className="sm muted">{invoice.narration || invoice.notes || `Authorised by ${co.name}`}</div>
             <ReceiptPaymentBlock cfg={cfg} co={co} invoice={invoice} totalPaise={totalPaise} ctx={ctx} designer qrSize={68} />
           </div>
-          <div className="r"><b>{L.forCompany} {co.name}</b><div className="sm muted">{L.signatory}</div></div>
+          <AuthorisedSignatory co={co} forLabel={L.forCompany} signLabel={L.signatory} />
         </div>
       </div>
     );
@@ -420,7 +420,7 @@ function renderDesignerVoucher({ cfg, co, invoice, meta, allocations, lines, tot
             </div>
             <div><VoucherTotals invoice={invoice} meta={meta} totalPaise={totalPaise} design /></div>
           </div>
-          <div className="xd-sign"><div><small>{meta.signLeft}</small></div><div><b>{L.forCompany} {co.name}</b><small>{L.signatory}</small></div></div>
+          {co?.signatureRequired !== false && <div className="xd-sign"><div><small>{meta.signLeft}</small></div><AuthorisedSignatory co={co} forLabel={L.forCompany} signLabel={L.signatory} /></div>}
         </div>
       </div>
     );
@@ -447,7 +447,7 @@ function renderDesignerVoucher({ cfg, co, invoice, meta, allocations, lines, tot
             </div>
             <div className="ex-tot"><VoucherTotals invoice={invoice} meta={meta} totalPaise={totalPaise} design /></div>
           </div>
-          <div className="xd-sign"><div><small>{meta.signLeft}</small></div><div><b>{L.forCompany} {co.name}</b><small>{L.signatory}</small></div></div>
+          {co?.signatureRequired !== false && <div className="xd-sign"><div><small>{meta.signLeft}</small></div><AuthorisedSignatory co={co} forLabel={L.forCompany} signLabel={L.signatory} /></div>}
         </div>
         <div className="ex-foot">{co.name}</div>
       </div>
@@ -475,7 +475,7 @@ function renderDesignerVoucher({ cfg, co, invoice, meta, allocations, lines, tot
           </div>
           <div><VoucherTotals invoice={invoice} meta={meta} totalPaise={totalPaise} design /><div className="ed-total"><span>{meta.totalLabel}</span><b>₹ {rs(totalPaise)}</b></div></div>
         </div>
-        <div className="xd-sign"><div><small>{meta.signLeft}</small></div><div><b>{L.forCompany} {co.name}</b><small>{L.signatory}</small></div></div>
+        {co?.signatureRequired !== false && <div className="xd-sign"><div><small>{meta.signLeft}</small></div><AuthorisedSignatory co={co} forLabel={L.forCompany} signLabel={L.signatory} /></div>}
       </div>
     );
   }
@@ -506,7 +506,7 @@ function renderDesignerVoucher({ cfg, co, invoice, meta, allocations, lines, tot
           </div>
           <div className="pr-tot"><VoucherTotals invoice={invoice} meta={meta} totalPaise={totalPaise} design /></div>
         </div>
-        <div className="xd-sign"><div><small>{meta.signLeft}</small></div><div><b>{L.forCompany} {co.name}</b><small>{L.signatory}</small></div></div>
+        {co?.signatureRequired !== false && <div className="xd-sign"><div><small>{meta.signLeft}</small></div><AuthorisedSignatory co={co} forLabel={L.forCompany} signLabel={L.signatory} /></div>}
       </div>
       <div className="pr-bar" />
     </div>
@@ -639,17 +639,14 @@ export default function FinancialVoucherTemplate({
         </div>
       </section>
 
-      <section className="sign">
-        <div>
-          <small>{meta.signLeft}</small>
-        </div>
-        <div>
-          <b>
-            {L.forCompany} {co.name}
-          </b>
-          <small>{L.signatory}</small>
-        </div>
-      </section>
+      {co?.signatureRequired !== false && (
+        <section className="sign">
+          <div>
+            <small>{meta.signLeft}</small>
+          </div>
+          <AuthorisedSignatory co={co} forLabel={L.forCompany} signLabel={L.signatory} />
+        </section>
+      )}
     </div>
   );
 }

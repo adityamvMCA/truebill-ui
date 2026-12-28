@@ -1,7 +1,7 @@
 import { COMPANY, LABELS as L } from "./templates.config";
 import { SALES_RETURN_TEMPLATES } from "./salesReturn.templates";
 import { rs, fmtDate, amountInWords, addrText, resolveTemplate } from "./utils";
-import { Header, docVars, useDocStyles } from "./shared";
+import { Header, docVars, useDocStyles, AuthorisedSignatory } from "./shared";
 import { getTenantCompany } from "./tenantCompany";
 
 const SR_LABELS = {
@@ -469,17 +469,14 @@ export default function SalesReturnTemplate({ invoice, templateId, template, com
         </table>
       </section>
 
-      <section className="sign">
-        <div>
-          <small>{SR_LABELS.receiver}</small>
-        </div>
-        <div>
-          <b>
-            {SR_LABELS.forCompany} {co.name}
-          </b>
-          <small>{SR_LABELS.signatory}</small>
-        </div>
-      </section>
+      {co?.signatureRequired !== false && (
+        <section className="sign">
+          <div>
+            <small>{SR_LABELS.receiver}</small>
+          </div>
+          <AuthorisedSignatory co={co} forLabel={SR_LABELS.forCompany} signLabel={SR_LABELS.signatory} />
+        </section>
+      )}
     </div>
   );
 }
